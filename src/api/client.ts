@@ -6,6 +6,10 @@ import type {
   ArticleTemplate,
   ArticleType,
   ArticleVersion,
+  ArticleVersionDetail,
+  ArticleVersionPage,
+  ReferencePage,
+  ReferenceSection,
   AttachmentRef,
   CreateArticleInput,
   CreateFolderInput,
@@ -16,12 +20,22 @@ import type {
   MyWorkStageCount,
   QuickAccessList,
   UserProfile,
+  ArticleNote,
+  CompliancePolicy,
+  CustomAttributeDef,
+  Portal,
+  PortalInput,
+  TopicNode,
 } from '@/types'
 import type { RequestAuth } from './http'
 import * as authApi from './auth'
 import * as foldersApi from './folders'
 import * as articlesApi from './articles'
 import * as workspaceApi from './workspace'
+import * as authoringApi from './authoring'
+import * as portalsApi from './portals'
+import * as versionsApi from './versions'
+import { withActivity } from '@/store/activityStore'
 import { getDemoStore, resetDemoStore } from './demo/demoAdapter'
 
 export type ApiClient = {
@@ -77,7 +91,20 @@ export type ApiClient = {
     lastModifiedDate?: string,
     language?: string,
   ) => Promise<ArticleDetail>
-  getVersions: (id: string, language?: string) => Promise<ArticleVersion[]>
+  listVersions: (id: string, language?: string, page?: number, pageSize?: number) => Promise<ArticleVersionPage>
+  getVersion: (id: string, versionId: string, language?: string) => Promise<ArticleVersionDetail>
+  /** Make a copy of an older version the latest version (not allowed while someone else holds the lock). */
+  revertToVersion: (id: string, version: ArticleVersion, language?: string) => Promise<void>
+  deleteVersions: (id: string, versionIds: string[], language?: string) => Promise<void>
+  editVersionLabel: (id: string, version: ArticleVersion, label: string, language?: string) => Promise<void>
+  cancelScheduledVersion: (id: string, version: ArticleVersion, language?: string) => Promise<void>
+  listReferences: (
+    section: ReferenceSection,
+    articleId: string,
+    language?: string,
+    page?: number,
+    pageSize?: number,
+  ) => Promise<ReferencePage>
   /** Workflow with its ordered review stages. */
   getArticleWorkflow: (workflowId: string) => Promise<ArticleWorkflow>
   /** Stages the current user may move this article to (Published included when allowed). */
@@ -99,6 +126,28 @@ export type ApiClient = {
   getAttachments: (id: string, language?: string) => Promise<AttachmentRef[]>
   getNotes: (id: string, language?: string) => Promise<string>
   searchArticles: (query: string, language?: string) => Promise<ArticleSummary[]>
+  /** PUT /kb/article/changetype — article must be checked out by the caller. */
+  changeArticleType: (id: string, articleTypeName: string, language?: string) => Promise<ArticleDetail>
+  listArticleNotes: (id: string, language?: string) => Promise<ArticleNote[]>
+  addArticleNote: (id: string, content: string, language?: string) => Promise<void>
+  deleteArticleNote: (id: string, noteId: string, language?: string) => Promise<void>
+  listRelatedArticles: (id: string, language?: string) => Promise<ArticleSummary[]>
+  listArticleTopics: (id: string, language?: string) => Promise<TopicNode[]>
+  /** Department root topics, or the children of `parentId`. */
+  listTopics: (
+    options: { departmentId?: string; parentId?: string },
+    language?: string,
+  ) => Promise<TopicNode[]>
+  listCustomAttributeDefs: () => Promise<CustomAttributeDef[]>
+  listCompliancePolicies: (departmentId: string) => Promise<CompliancePolicy[]>
+  getArticleCompliancePolicy: (id: string) => Promise<CompliancePolicy | null>
+  setArticleCompliancePolicy: (id: string, policyId: string | null, language?: string) => Promise<void>
+  uploadAttachment: (id: string, file: File, language?: string) => Promise<void>
+  unlinkAttachments: (id: string, attachmentIds: string[], language?: string) => Promise<void>
+  listPortals: (departmentId: string) => Promise<Portal[]>
+  getPortal: (id: string) => Promise<Portal>
+  createPortal: (input: PortalInput) => Promise<Portal>
+  editPortal: (input: PortalInput) => Promise<Portal>
   fetchCurrentUser: () => Promise<UserProfile | null>
   logout: () => Promise<void>
 }
@@ -110,7 +159,7 @@ export function createDemoClient(): ApiClient {
     demoMode: true,
   }
 
-  return {
+  return withActivity<ApiClient>({
     mode: 'demo',
     auth,
     getFolderTree: async () => store.getFolderTree(),
@@ -147,7 +196,14 @@ export function createDemoClient(): ApiClient {
     checkout: async (id) => store.checkout(id),
     checkin: async (id) => store.checkin(id),
     publish: async (id) => store.publish(id),
-    getVersions: async (id) => store.getArticle(id).versions ?? [],
+    listVersions: async (id, _l, page = 1, pageSize = 25) => store.listVersions(id, page, pageSize),
+    getVersion: async (id, versionId) => store.getVersion(id, versionId),
+    revertToVersion: async (id, v) => store.revertToVersion(id, v.id),
+    deleteVersions: async (id, ids) => store.deleteVersions(id, ids),
+    editVersionLabel: async (id, v, label) => store.editVersionLabel(id, v.id, label),
+    cancelScheduledVersion: async (id, v) => store.cancelScheduledVersion(id, v.id),
+    listReferences: async (section, id, _l, page = 1, pageSize = 25) =>
+      store.listReferences(section, id, page, pageSize),
     getArticleWorkflow: async (id) => store.getWorkflow(id),
     getStageMoves: async (id) => store.getStageMoves(id),
     changeStage: async (id, stageId) => store.changeStage(id, stageId),
@@ -162,15 +218,32 @@ export function createDemoClient(): ApiClient {
     getAttachments: async (id) => store.getArticle(id).attachments ?? [],
     getNotes: async (id) => store.getArticle(id).notes ?? '',
     searchArticles: async (query) => store.searchArticles(query),
+    changeArticleType: async (id, typeName) => store.changeArticleType(id, typeName),
+    listArticleNotes: async (id) => store.listNotes(id),
+    addArticleNote: async (id, content) => store.addNote(id, content),
+    deleteArticleNote: async (id, noteId) => store.deleteNote(id, noteId),
+    listRelatedArticles: async (id) => store.listRelated(id),
+    listArticleTopics: async (id) => store.articleTopics(id),
+    listTopics: async (options) => store.listTopics(options.parentId),
+    listCustomAttributeDefs: async () => store.customAttributeDefs(),
+    listCompliancePolicies: async () => store.compliancePolicies(),
+    getArticleCompliancePolicy: async (id) => store.articleCompliance(id),
+    setArticleCompliancePolicy: async (id, policyId) => store.setCompliance(id, policyId),
+    uploadAttachment: async (id, file) => store.addAttachment(id, file),
+    unlinkAttachments: async (id, ids) => store.removeAttachments(id, ids),
+    listPortals: async () => store.portals.map((p) => ({ ...p, topics: [...p.topics] })),
+    getPortal: async (id) => store.getPortal(id),
+    createPortal: async (input) => store.createPortal(input),
+    editPortal: async (input) => store.editPortal(input),
     fetchCurrentUser: async () => store.user, // demo: already has departmentId
     logout: async () => {
       resetDemoStore()
     },
-  }
+  })
 }
 
 export function createLiveClient(auth: RequestAuth): ApiClient {
-  return {
+  return withActivity<ApiClient>({
     mode: 'live',
     auth,
     getFolderTree: () => foldersApi.getFolderTree(auth),
@@ -210,7 +283,17 @@ export function createLiveClient(auth: RequestAuth): ApiClient {
     getStageMoves: (articleId) => articlesApi.getArticleStageMoves(auth, articleId),
     changeStage: (articleId, stageId, language) =>
       articlesApi.changeArticleStage(auth, articleId, stageId, language),
-    getVersions: (id, language) => articlesApi.getArticleVersions(auth, id, language),
+    listVersions: (id, language, page, pageSize) =>
+      versionsApi.listVersions(auth, id, language, page, pageSize),
+    getVersion: (id, versionId, language) => versionsApi.getVersion(auth, id, versionId, language),
+    revertToVersion: (id, v, language) => versionsApi.revertToVersion(auth, id, v, language),
+    deleteVersions: (id, ids, language) => versionsApi.deleteVersions(auth, id, ids, language),
+    editVersionLabel: (id, v, label, language) =>
+      versionsApi.editVersionLabel(auth, id, v, label, language),
+    cancelScheduledVersion: (id, v, language) =>
+      versionsApi.cancelScheduledVersion(auth, id, v, language),
+    listReferences: (section, id, language, page, pageSize) =>
+      versionsApi.listReferences(auth, section, id, language, page, pageSize),
     listArticleTypes: () => articlesApi.listArticleTypes(auth),
     listArticleTemplates: (typeId, language) =>
       articlesApi.listArticleTemplates(auth, typeId, language),
@@ -228,6 +311,26 @@ export function createLiveClient(auth: RequestAuth): ApiClient {
     getNotes: (id, language) => articlesApi.getArticleNotes(auth, id, language),
     searchArticles: (query, language) =>
       articlesApi.searchArticles(auth, query, language),
+    changeArticleType: (id, typeName, language) =>
+      articlesApi.changeArticleType(auth, id, typeName, language),
+    listArticleNotes: (id, language) => authoringApi.listArticleNotes(auth, id, language),
+    addArticleNote: (id, content, language) => authoringApi.addArticleNote(auth, id, content, language),
+    deleteArticleNote: (id, noteId, language) =>
+      authoringApi.deleteArticleNote(auth, id, noteId, language),
+    listRelatedArticles: (id, language) => authoringApi.listRelatedArticles(auth, id, language),
+    listArticleTopics: (id, language) => authoringApi.listArticleTopics(auth, id, language),
+    listTopics: (options, language) => authoringApi.listTopics(auth, options, language),
+    listCustomAttributeDefs: () => authoringApi.listCustomAttributeDefs(auth),
+    listCompliancePolicies: (departmentId) => authoringApi.listCompliancePolicies(auth, departmentId),
+    getArticleCompliancePolicy: (id) => authoringApi.getArticleCompliancePolicy(auth, id),
+    setArticleCompliancePolicy: (id, policyId, language) =>
+      authoringApi.setArticleCompliancePolicy(auth, id, policyId, language),
+    uploadAttachment: (id, file, language) => authoringApi.uploadAttachment(auth, id, file, language),
+    unlinkAttachments: (id, ids, language) => authoringApi.unlinkAttachments(auth, id, ids, language),
+    listPortals: (departmentId) => portalsApi.listPortals(auth, departmentId),
+    getPortal: (id) => portalsApi.getPortal(auth, id),
+    createPortal: (input) => portalsApi.createPortal(auth, input),
+    editPortal: (input) => portalsApi.editPortal(auth, input),
     fetchCurrentUser: async () => {
       // Prefer login id from session if caller has one in auth.serverUrl context — not available here.
       // Console uses resolveLoggedInUser at login time; this is a best-effort refresh.
@@ -235,7 +338,7 @@ export function createLiveClient(auth: RequestAuth): ApiClient {
       return result.user
     },
     logout: () => authApi.sessionLogout(auth),
-  }
+  })
 }
 
 export function getOrCreateDemoStoreUser() {

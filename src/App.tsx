@@ -4,7 +4,9 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ConsolePage } from '@/pages/ConsolePage'
 import { MyWorkPage } from '@/pages/MyWorkPage'
 import { QuickAccessPage } from '@/pages/QuickAccessPage'
+import { PortalsPage } from '@/pages/PortalsPage'
 import { ToastStack } from '@/components/common/Toast'
+import { ActivityIndicator } from '@/components/common/ActivityIndicator'
 import { setSessionExpiredHandler } from '@/api/http'
 import { useSessionStore } from '@/store/sessionStore'
 import { useToastStore } from '@/store/toastStore'
@@ -81,9 +83,12 @@ export default function App() {
         <Route path="/lists" element={<QuickAccessPage />} />
         <Route path="/lists/:listId" element={<QuickAccessPage />} />
         <Route path="/lists/:listId/article/:articleId" element={<QuickAccessPage />} />
+        <Route path="/portals" element={<PortalsPage />} />
+        <Route path="/portals/:portalId" element={<PortalsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <ToastStack />
+      <ActivityIndicator />
     </BootGate>
   )
 }

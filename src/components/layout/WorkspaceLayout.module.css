@@ -138,3 +138,91 @@
     border-right: 0;
   }
 }
+
+/* Row holding the Pro nav rail and the column grid. */
+.row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.row > .body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Pro: floating cards on a tinted canvas ---------- */
+:global(html[data-ui='pro']) .shell {
+  background: var(--eg-pro-bg);
+}
+
+.proBody {
+  gap: var(--eg-pro-gap);
+  padding: 0 var(--eg-pro-gap) var(--eg-pro-gap) 0;
+}
+
+.body.listsHidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bodyWithProps.listsHidden {
+  grid-template-columns: minmax(0, 1fr) var(--eg-props-w);
+}
+
+.listsHidden > .folderCol,
+.listsHidden > .articleCol {
+  display: none;
+}
+
+.proBody .folderCol,
+.proBody .articleCol,
+.proBody .main,
+.proBody .propsCol {
+  background: var(--eg-pro-card);
+  border: 0;
+  border-radius: var(--eg-pro-card-radius);
+  overflow: visible;
+}
+
+.proBody .main {
+  overflow: hidden;
+}
+
+.proBody .resizeHandle {
+  right: calc(-1 * var(--eg-pro-gap) / 2 - 3px);
+}
+
+.proBody .resizeHandle::after {
+  border-radius: 2px;
+}
+
+.proPropsCol {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.strip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--eg-muted);
+  border-radius: var(--eg-pro-card-radius);
+}
+
+.strip:hover {
+  color: var(--eg-ink);
+  background: var(--eg-pro-hover);
+}
+
+.stripLabel {
+  writing-mode: vertical-rl;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--eg-ink);
+}

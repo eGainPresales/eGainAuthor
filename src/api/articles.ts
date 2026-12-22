@@ -5,7 +5,6 @@ import type {
   ArticleSummary,
   ArticleTemplate,
   ArticleType,
-  ArticleVersion,
   AttachmentRef,
   CreateArticleInput,
   EditArticleInput,
@@ -18,9 +17,10 @@ import {
   executeComposite,
 } from './composite'
 import { ApiError } from '@/types'
-import { apiRequest, wsPath, type RequestAuth } from './http'
+import { apiRequest, contextRoot, wsPath, type RequestAuth } from './http'
 import { kbLanguageIdForCode } from './kbLanguages'
 import {
+  customAttributesBody,
   extractVersionLastModified,
   extractWorkingVersionId,
   mapArticleDetail,
@@ -101,7 +101,8 @@ type VersionStamp = { lastModifiedDate: string; versionId?: string }
  * versions.version.lastModified (+ optional name/content/description/…).
  * Do NOT send version id here (that is Edit Version API only) — it returns
  * "Unsupported parameter in request body".
- * Do NOT send includeInGenAI / articleType on this API.
+ * articleType can't change here: use PUT /kb/article/changetype.
+ * includeInGenAI / isMajorUpdate / dates are version fields (ArticleDataBuilder.editVersionData).
  */
 function versionEditPayload(
   stamp: VersionStamp,
@@ -111,6 +112,10 @@ function versionEditPayload(
     description?: string
     keywords?: string
     summary?: string
+    availabilityDate?: string | null
+    expirationDate?: string | null
+    includeInGenAI?: boolean
+    isMajorUpdate?: boolean
   },
 ) {
   const version: Record<string, unknown> = {
@@ -121,7 +126,17 @@ function versionEditPayload(
   if (fields.description !== undefined) version.description = fields.description
   if (fields.keywords !== undefined) version.keywords = fields.keywords
   if (fields.summary !== undefined) version.summary = fields.summary
+  if (fields.availabilityDate) version.availabilityDate = fields.availabilityDate
+  if (fields.expirationDate) version.expirationDate = fields.expirationDate
+  if (fields.includeInGenAI !== undefined) version.includeInGenAI = fields.includeInGenAI
+  if (fields.isMajorUpdate !== undefined) version.isMajorUpdate = fields.isMajorUpdate
   return { versions: { version: [version] } }
+}
+
+/** v20 link href: /{context}/ws/v20/kb/{resource}/{ids} (LinkUtil.getCompleteUri). */
+function kbLinks(rel: 'article' | 'topic', ids?: string[]) {
+  if (!ids?.length) return undefined
+  return [{ rel, href: `/${contextRoot()}/ws/v20/kb/${rel}/${ids.join(',')}` }]
 }
 
 /** Check-in / publish: only id + version lastModified (docs). */
@@ -456,7 +471,29 @@ export async function editArticle(
           description: input.description,
           keywords: input.keywords,
           summary: input.summary,
+          availabilityDate: input.availabilityDate,
+          expirationDate: input.expirationDate,
+          includeInGenAI: input.includeInGenAI,
+          isMajorUpdate: input.isMajorUpdate,
         }),
+        ...(input.customAttributes?.length
+          ? { customAttributes: customAttributesBody(input.customAttributes) }
+          : {}),
+        ...(input.relatedQuestions !== undefined
+          ? {
+              relatedQuestions: input.relatedQuestions.length
+                ? { relatedQuestion: input.relatedQuestions }
+                : {},
+            }
+          : {}),
+        ...(kbLinks('article', input.linkArticleIds) ? { link: kbLinks('article', input.linkArticleIds) } : {}),
+        ...(kbLinks('article', input.unlinkArticleIds)
+          ? { unlink: kbLinks('article', input.unlinkArticleIds) }
+          : {}),
+        ...(kbLinks('topic', input.linkTopicIds) ? { linkTopic: kbLinks('topic', input.linkTopicIds) } : {}),
+        ...(kbLinks('topic', input.unlinkTopicIds)
+          ? { unlinkTopic: kbLinks('topic', input.unlinkTopicIds) }
+          : {}),
       },
     ],
   }
@@ -475,6 +512,33 @@ export async function editArticle(
     },
   )
   return detailFromResponseOrGet(auth, input.id, language, data)
+}
+
+/**
+ * PUT /kb/article/changetype?$lang= — single article (not wrapped):
+ * `{id, versions.version[0].{lastModified, articleType:{name}}}`.
+ */
+export async function changeArticleType(
+  auth: RequestAuth,
+  articleId: string,
+  articleTypeName: string,
+  language = 'en-us',
+): Promise<ArticleDetail> {
+  const stamp = await fetchVersionConcurrencyStamp(auth, articleId, language)
+  const body = {
+    id: articleId,
+    versions: {
+      version: [
+        { lastModified: { date: stamp.lastModifiedDate }, articleType: { name: articleTypeName } },
+      ],
+    },
+  }
+  const data = await apiRequest(
+    auth,
+    `${wsPath('kb/article/changetype')}?$attribute=all&${langParam(language)}`,
+    { method: 'PUT', body: JSON.stringify(body) },
+  )
+  return detailFromResponseOrGet(auth, articleId, language, data)
 }
 
 export async function deleteArticle(
@@ -661,42 +725,6 @@ export async function publishArticle(
     },
   )
   return detailFromResponseOrGet(auth, articleId, language, data)
-}
-
-export async function getArticleVersions(
-  auth: RequestAuth,
-  articleId: string,
-  language = 'en-us',
-): Promise<ArticleVersion[]> {
-  const data = await apiRequest(
-    auth,
-    `${wsPath(`kb/article/${articleId}/version`)}?$attribute=all&${langParam(language)}`,
-  )
-  const rawVersions = unwrapList(data, ['version', 'versions'])
-  const date = extractVersionLastModified({ versions: { version: rawVersions } })
-  if (date) rememberArticleLastModified(articleId, date)
-
-  return rawVersions.map((v) => {
-    const o = v as Record<string, unknown>
-    const lastModifiedDate = extractVersionLastModified({
-      versions: { version: [v] },
-    })
-    return {
-      id: String(o.id ?? ''),
-      versionNumber: (o.versionNumber as string | number) ?? o.id,
-      createdDate:
-        typeof o.created === 'object' && o.created
-          ? String((o.created as { date?: string }).date ?? '')
-          : (o.createdDate as string | undefined),
-      createdBy:
-        typeof o.createdBy === 'object' && o.createdBy
-          ? String((o.createdBy as { name?: string }).name ?? '')
-          : (o.createdBy as string | undefined),
-      lastModifiedDate,
-      isPublished: Boolean(o.isPublished ?? o.published),
-      label: o.label as string | undefined,
-    }
-  })
 }
 
 export async function listArticleTypes(

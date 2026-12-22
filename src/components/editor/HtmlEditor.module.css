@@ -20,3 +20,34 @@
 .wrap :global(.tox-statusbar) {
   border-top: 1px solid var(--eg-border) !important;
 }
+
+/* Pro: light-grey compact toolbar like the Knowledge Hub editor */
+.pro :global(.tox-tinymce) {
+  min-height: 0;
+}
+
+.pro :global(.tox .tox-toolbar),
+.pro :global(.tox .tox-toolbar__primary),
+.pro :global(.tox .tox-toolbar__overflow) {
+  background: #fafafa !important;
+}
+
+.pro :global(.tox .tox-tbtn) {
+  height: 28px;
+  color: var(--eg-ink-secondary);
+}
+
+.pro :global(.tox .tox-tbtn svg) {
+  transform: scale(0.85);
+  fill: var(--eg-ink-secondary) !important;
+}
+
+.pro :global(.tox .tox-tbtn__select-label) {
+  font-size: 13px;
+  color: var(--eg-ink);
+}
+
+.pro :global(.tox .tox-toolbar__group) {
+  padding: 0 4px;
+  border-right: 1px solid var(--eg-border) !important;
+}

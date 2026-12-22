@@ -11,7 +11,8 @@ type Props = {
   /** Extra controls shown before the close button (e.g. Anchor). */
   headerActions?: ReactNode
   /** Wider dialog for forms like article properties. */
-  size?: 'default' | 'lg'
+  /** xl: full-screen-ish workspace (versions, references); its body fills the dialog. */
+  size?: 'default' | 'lg' | 'xl'
 }
 
 export function Modal({
@@ -37,7 +38,7 @@ export function Modal({
   return (
     <div className={styles.overlay} role="presentation" onClick={onClose}>
       <div
-        className={`${styles.dialog} ${size === 'lg' ? styles.dialogLg : ''}`}
+        className={`${styles.dialog} ${size === 'lg' ? styles.dialogLg : ''} ${size === 'xl' ? styles.dialogXl : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -52,7 +53,7 @@ export function Modal({
             ✕
           </Button>
         </div>
-        <div className={`${styles.body} ${size === 'lg' ? styles.bodyScroll : ''}`}>
+        <div className={`${styles.body} ${size === 'lg' ? styles.bodyScroll : ''} ${size === 'xl' ? styles.bodyFill : ''}`}>
           {children}
         </div>
         {footer ? <div className={styles.footer}>{footer}</div> : null}

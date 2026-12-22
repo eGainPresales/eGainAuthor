@@ -71,17 +71,18 @@ After sign-in the user lands in a three-pane **Authoring Console**:
 | **Folders** | Shared-folder tree: expand/lazy-load, multi-select, create/rename/delete, cut/copy/paste |
 | **Articles** | Articles in the open folder: select, create, delete, cut/copy/paste, drag onto folders to move |
 | **Editor** | TinyMCE HTML body + title; checkout / save / check-in / publish; autosave when enabled |
-| **Properties** (optional) | Docked or modal side panel: type, GenAI, notes, topics, attachments, versions |
+| **Properties** (optional) | Docked or modal side panel: description/keywords/summary, dates, type, GenAI, custom attributes, questions, topics, related articles, compliance, notes, attachments, versions — editable while you hold the checkout |
 
-Header provides a **section menu** (upper-left button: **Articles**, **My Work**, **Quick Access Lists**), global article search, Create, KB language, and user/logout.
+Header provides a **section menu** (upper-left button: **Articles**, **My Work**, **Quick Access Lists**, **Portals**), global article search, Create, KB language, and user/logout.
 
 | Section | Left pane | Middle pane |
 |---------|-----------|-------------|
 | **Articles** | Folder tree | Articles in the open folder |
 | **My Work** | Queues: Articles (with review-stage counts) and Suggestions waiting in workflow stages where the user is a contributor | Items in the chosen queue / stage |
 | **Quick Access Lists** | The department's Quick Access Lists | Articles in the selected list |
+| **Portals** | The department's portals (+ New portal) | Create / edit form for the selected portal |
 
-Every section opens articles in the same editor + properties panes.
+Articles, My Work and Quick Access Lists open articles in the same editor + properties panes; Portals has its own page.
 
 Selection is **URL-driven**: opening a folder or article always navigates to a deep-link path so reloads and shared links restore the same view (after login if needed).
 
@@ -210,6 +211,9 @@ Routes are declared in `src/App.tsx`. Path builders live in `src/utils/deepLinks
 | `/lists` | Quick Access Lists (none selected) |
 | `/lists/:listId` | Articles in a Quick Access List |
 | `/lists/:listId/article/:articleId` | List article open in editor |
+| `/portals` | Portals (none selected) |
+| `/portals/new` | Create a portal |
+| `/portals/:portalId` | Edit a portal |
 | `*` | Redirect to `/` |
 
 Helpers:
@@ -219,7 +223,8 @@ folderPath(folderId)  // → /folder/{encodeURIComponent(id)}
 articlePath(folderId, articleId)  // → /folder/.../article/...
 myWorkPath(queue, articleId?)  // → /mywork/{queue}[/article/...]
 quickListPath(listId?, articleId?)  // → /lists[/{listId}[/article/...]]
-sectionForPath(pathname)  // → 'articles' | 'mywork' | 'lists'
+portalPath(portalId?)  // → /portals[/{portalId}]  ('new' = create form)
+sectionForPath(pathname)  // → 'articles' | 'mywork' | 'lists' | 'portals'
 decodeIdParam(param)  // decodeURIComponent-safe
 ```
 
@@ -333,18 +338,48 @@ In-memory clipboard on `consoleStore` (`KbClipboard`: articles|folders × copy|c
 ### Editor — `src/components/editor/ArticleEditor.tsx` + `HtmlEditor.tsx`
 
 - TinyMCE self-hosted (`licenseKey="gpl"`), menus/tables/media/code/fullscreen; uncontrolled after mount to preserve caret.
-- Editable only when article is checked out by the current user.
+- Editable only when article is checked out by the current user; until then Save, Auto Save and the publish / stage-move control are hidden (both views).
 - Dirty = draft title/content ≠ saved baseline; `acceptEditorBaseline` adopts TinyMCE-normalized HTML after mount so untouched articles are not falsely dirty.
 - **Autosave:** 5s idle (`AUTO_SAVE_IDLE_MS`) when dirty + editable; preference `uiPrefs.autoSave`.
 - Inline Saving… / Saved status (not toast spam for routine saves).
 - Concurrency: `lastModified` remembered in `articleStamp` and sent on checkout/check-in/publish/edit as required by API.
+- **Workflow** (`src/components/workflow/StageMoveControl.tsx`): Draft → Published workflows show **Publish**. Workflows with review stages show a split button: **Send to {next stage}** moves the article one stage forward in one click (or **Publish** when the next stage is Published); the caret lists every stage the user may send it forward or back to (`GET kb/article/{id}/mystages`, `PUT kb/article/changestage`; Published always goes through publish).
+
+- **Article menu** (⋮, upper right of the editor, both views): **Article Versions**, **References**, Reload article (Pro adds check-in and show/hide properties).
+
+### Article Versions — `src/components/versions/ArticleVersionsModal.tsx`, `src/api/versions.ts`
+
+- Version list (newest first, 25 per page) from `GET kb/article/{id}/version`; each row shows the title, version number, last editor, date, version summary (`label`) and a state badge: Live (`isLive`), Publish canceled (`isDeleted = 3`), Scheduled (published with a future availability date), Published, In review, Expired, Working copy (`transient`, lock).
+- Selecting a row loads `GET kb/article/{id}/version/{versionId}?$attribute=all`: a sandboxed content preview plus properties (modified/created by, owner, language, translation status, publishing dates, type, description/summary/keywords, attachments).
+- Toolbar: **Revert** (one checked, not the latest: `POST …/version/{versionId}/rollback` with that version's `lastModified`), **Compare** (two checked: side-by-side fields and content, differences highlighted), **Delete** (`DELETE …/version/{ids}`; never the latest, live, working or published versions).
+- Version ⋮ menu: copy content, copy content with metadata, edit version summary (`PUT kb/article/version`). Scheduled versions show **Cancel publish** (`PUT kb/article/version/cancel/scheduled`).
+- Revert, delete, version summary and cancel publish need the article checked out by you (invariant 5); compare and copy are always available.
+
+### References — `src/components/versions/ArticleReferencesModal.tsx`
+
+- **Used By**: Articles, Bookmarks, Cases, Categories, Portals, Questions, Resolution Codes, Suggestions, Topics, Workflows (`GET kb/references/{type}/usingArticle/{id}?$lang`). **Uses**: Articles (`…/article/usedInArticle/{id}`).
+- All sections load in parallel; the left menu lists only those with references, with counts. Table: Name, ID, Location, Owner (sortable by name / ID), 25 per page. Article rows open the article; portal rows open the portal.
+- The Knowledge Hub's Graph and Portal Visibility tabs are not included.
+
+### Working feedback — `src/store/activityStore.ts`, `src/components/common/ActivityIndicator.tsx`
+
+- Both `ApiClient` implementations are wrapped with `withActivity`, and sign-in is wrapped with `trackActivity`, so every call (live or demo) shows a progress bar across the top and a "Working…" pill, shown for at least 450 ms.
+- The button, menu item or tab clicked just before the work started gets `data-busy` (pulsing outline, progress cursor; styles in `tokens.css`) until the work finishes.
+- New API calls need nothing extra as long as they go through `ApiClient`.
+
+### Article list icons — `src/components/articles/ProArticleIcons.tsx`
+
+- Both views: workflow icon when the article is in a review stage, a lock when it is checked out (yours or someone else's, see tooltip), a check when a published version is live — or an expired icon instead of the check when that version has expired (`articleState: expired` or a past expiration date).
 
 ### Properties — `src/components/properties/PropertiesPanel.tsx`
 
 - Modal or **docked** right panel (`propertiesAnchored` in uiPrefs).
 - Narrow viewport (≤1100px): un-anchor and close; use header/mobile entry.
-- Editable when checked out by you: article type, Include in GenAI, notes.
-- Read-only: topics, attachments, custom attributes; version history in a modal.
+- Both views render the same section editors (`PropertySections.tsx`) over one form hook (`usePropertiesForm.ts`); everything is read-only unless the article is checked out by you.
+- Drafted until **Save properties** (sticky bar): description, keywords, summary, availability/expiration dates, Include in GenAI, related questions, custom attributes, topics and related articles go in one `PUT kb/article` (`customAttributes`, `relatedQuestions`, `link`/`unlink`, `linkTopic`/`unlinkTopic`); a type change follows via `PUT kb/article/changetype`; compliance via `PUT/DELETE kb/article/{id}/compliancepolicy[/{policyId}]`.
+- Applied at once: notes (`GET/POST/DELETE kb/article/{id}/note`) and attachments (upload `POST kb/attachment/internal?article=` multipart/mixed; remove `DELETE kb/article/{id}/~link/kb/attachment/{ids}`).
+- Custom-attribute inputs come from `GET kb/article/attributes?$attribute=custom` (select, multi-select, date, number, text); topics use a lazy `GET kb/topic` tree picker; related articles use article search; compliance options come from `GET kb/compliancepolicy?department=`.
+- Version history opens in a modal.
 
 ### My Work — `src/pages/MyWorkPage.tsx`
 
@@ -354,6 +389,13 @@ In-memory clipboard on `consoleStore` (`KbClipboard`: articles|folders × copy|c
 ### Quick Access Lists — `src/pages/QuickAccessPage.tsx`
 
 - `GET kb/articlelists` (hides system lists 1007 All Suggestions and 1071 My Work, as the eGain console does), then `GET kb/articlelist/{id}/articles`.
+
+### Portals — `src/pages/PortalsPage.tsx`, `src/api/portals.ts`
+
+- Lists `GET kb/portals/department/{departmentId}/` (department from the user profile); opens `GET kb/portals/{id}`.
+- **Create** (`POST kb/portals`): name, default language and at least one topic are required; the response has no body, so the new portal is found by name in the refreshed list.
+- **Edit** (`PUT kb/portals`): sends `lastModified.date` from the last read (412 if someone else saved first); the topic list is replaced. Master and default portals can't be renamed.
+- Settings: description, customer access, customer sign-in, CAPTCHA, sort order in topic, related-article options, spell check, instant answers, max search results.
 
 ### New article — `src/components/articles/NewArticleDialog.tsx`
 
@@ -369,10 +411,24 @@ In-memory clipboard on `consoleStore` (`KbClipboard`: articles|folders × copy|c
 ### Header — `src/components/layout/Header.tsx`
 
 - Debounced global search (~280ms) → results navigate with `articlePath(folderId, id)`.
-- Section menu button (upper left) switches Articles / My Work / Quick Access Lists; Articles returns to the last open folder.
+- Section menu button (upper left) switches Articles / My Work / Quick Access Lists / Portals; Articles returns to the last open folder.
 - Create opens `NewArticleDialog` (owned by `WorkspaceLayout`).
 - Language select drives `Accept-Language` and reloads.
 - User menu → logout.
+- **Pro** slider (upper right) switches between the classic view and the Pro view.
+
+### Pro view — `src/store/uiStore.ts`, `src/components/pro/`
+
+- Toggled by the header **Pro** slider (`ProToggle`); persisted as `uiPrefs.proMode` and reflected on `<html data-ui="pro">`, which the CSS modules use to scope Pro styles (`:global(html[data-ui='pro']) …`).
+- Same stores, API calls and routes as classic; only presentation changes:
+  - AI Knowledge Hub header (department, **+ Article** split button, KB language pill, notifications, help, user).
+  - Left nav rail `ProSideNav` (Authoring / Management / Publishing / Sourcing). My Work, Quick Access Lists, Articles and Portals navigate; the other entries are placeholders that show a toast. Collapses to icons (`uiPrefs.proNavCollapsed`).
+  - Folder, article, editor and properties columns render as rounded cards. Folder and article columns can collapse to a strip; the editor's expand button hides both (session only).
+  - Folders: chevrons, no checkboxes (Ctrl/Cmd/Shift+click still multi-select), kebab on the open folder opens the context menu, filter behind the search icon, Name sort.
+  - Articles: card rows with status icons (workflow, lock/editing, published), "Name begins with" filter, Name sort, client-side paging (25 per page), selection bar for Cut/Copy/Move/Delete when several are selected.
+  - Editor: ID + status chips, **Edit** (= checkout) / Save / Check In / Publish pills, folder breadcrumb, compact TinyMCE toolbar (`variant="pro"` in `HtmlEditor`), Auto Save switch.
+  - Properties: always docked on wide screens; `ProPropertiesPanel` shows a summary card plus collapsible sections (shared form logic in `usePropertiesForm`).
+- Below 1100px Pro keeps its header and colors but uses the classic mobile tabs.
 
 ---
 
@@ -447,7 +503,7 @@ Prefix: `egain-author:`
 | `session` | SessionState (sessionId, user, demoMode, …) |
 | `serverUrl` | Last tenant URL |
 | `recentServers` | Recent URLs for login datalist |
-| `uiPrefs` | `autoSave`, `propertiesAnchored`, `folderWidth`, `articleWidth`, `defaultArticleType`, `defaultTemplateByType` |
+| `uiPrefs` | `autoSave`, `propertiesAnchored`, `folderWidth`, `articleWidth`, `defaultArticleType`, `defaultTemplateByType`, `proMode`, `proNavCollapsed` |
 
 ---
 
@@ -534,7 +590,10 @@ src/
     client.ts            # ApiClient facade (live + demo)
     auth.ts              # login / logout / resolveLoggedInUser
     folders.ts           # Shared-only tree, lazy children, CRUD/move/copy
-    articles.ts          # article CRUD, lifecycle, search
+    articles.ts          # article CRUD, lifecycle, search, edit / change type
+    authoring.ts         # notes, related, topics, custom-attribute defs, compliance, attachments
+    portals.ts           # portal list / get / create / edit
+    versions.ts          # article versions (list/get/revert/delete/label/cancel scheduled), references
     composite.ts         # batched independent REST calls
     mappers.ts           # eGain JSON → app types
     articleStamp.ts      # lastModified concurrency cache
@@ -543,12 +602,15 @@ src/
     folders/FolderTree.tsx
     articles/ArticleList.tsx
     editor/ArticleEditor.tsx, HtmlEditor.tsx
-    properties/PropertiesPanel.tsx
+    properties/PropertiesPanel.tsx, ProPropertiesPanel.tsx, PropertySections.tsx, usePropertiesForm.ts
+    workflow/StageMoveControl.tsx
+    versions/            # ArticleVersionsModal, ArticleReferencesModal, HtmlPreview
     layout/Header.tsx
     common/              # Button, Modal, Toast, ContextMenu, …
   pages/
     LoginPage.tsx        # credentials + demo; honors ?next=
     ConsolePage.tsx      # shell, URL sync, create modal, resize, properties dock
+    PortalsPage.tsx      # portal list + create/edit form
   store/
     sessionStore.ts
     consoleStore.ts

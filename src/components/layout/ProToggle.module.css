@@ -1,0 +1,51 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.15rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: var(--eg-radius-pill);
+}
+
+.track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--eg-border-strong);
+  transition: background 140ms ease;
+}
+
+.track[data-on] {
+  background: var(--eg-brand);
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(9, 30, 66, 0.3);
+  transition: transform 140ms ease;
+}
+
+.track[data-on] .knob {
+  transform: translateX(14px);
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--eg-muted);
+  letter-spacing: 0.02em;
+}
+
+.label[data-on] {
+  color: var(--eg-brand);
+}

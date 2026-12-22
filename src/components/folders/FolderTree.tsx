@@ -30,7 +30,24 @@ import {
   pruneNestedFolderIds,
 } from '@/utils/folderSelection'
 import { pasteClipboardIntoFolder, pasteSuccessMessage } from '@/utils/kbPaste'
+import { useUiStore } from '@/store/uiStore'
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronLeft,
+  IconChevronRight,
+  IconKebab,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+} from '@/components/common/ProIcons'
 import styles from './FolderTree.module.css'
+
+function reverseTree(nodes: FolderNode[]): FolderNode[] {
+  return [...nodes].reverse().map((n) =>
+    n.children?.length ? { ...n, children: reverseTree(n.children) } : n,
+  )
+}
 
 function filterTree(nodes: FolderNode[], q: string): FolderNode[] {
   if (!q.trim()) return nodes
@@ -110,6 +127,7 @@ function FolderRow({
     setDraggingFolderIds,
   } = useConsoleStore()
   const navigate = useNavigate()
+  const proMode = useUiStore((st) => st.proMode)
   const [dropActive, setDropActive] = useState(false)
   const isDragging = draggingFolderIds.includes(node.id)
   const hasChildren =
@@ -138,7 +156,7 @@ function FolderRow({
           isCut && styles.nodeCut,
           isDragging && styles.nodeCut,
         )}
-        style={{ paddingLeft: `${0.4 + depth * 0.85}rem` }}
+        style={{ paddingLeft: proMode ? `${0.7 + depth * 1}rem` : `${0.4 + depth * 0.85}rem` }}
         aria-selected={isSelected}
         aria-expanded={hasChildren ? expanded : undefined}
         onClick={(e) => {
@@ -216,17 +234,52 @@ function FolderRow({
           role={hasChildren ? 'button' : undefined}
           aria-hidden={!hasChildren}
         >
-          {hasChildren ? (expanded ? '▾' : '▸') : null}
+          {hasChildren ? (
+            proMode ? (
+              <span className={clsx(styles.proChevron, expanded && styles.proChevronOpen)}>
+                <IconChevronRight size={15} />
+              </span>
+            ) : expanded ? (
+              '▾'
+            ) : (
+              '▸'
+            )
+          ) : null}
         </span>
-        <input
-          type="checkbox"
-          className={styles.checkbox}
-          checked={isSelected}
-          aria-label={`Select ${node.name}`}
-          onClick={(e) => e.stopPropagation()}
-          onChange={() => toggleFolderSelected(node.id)}
-        />
+        {proMode ? null : (
+          <input
+            type="checkbox"
+            className={styles.checkbox}
+            checked={isSelected}
+            aria-label={`Select ${node.name}`}
+            onClick={(e) => e.stopPropagation()}
+            onChange={() => toggleFolderSelected(node.id)}
+          />
+        )}
         <span className={styles.name}>{node.name}</span>
+        {proMode && isOpen ? (
+          <span
+            role="button"
+            tabIndex={-1}
+            className={styles.proKebab}
+            aria-label={`Actions for ${node.name}`}
+            title="Folder actions"
+            onClick={(e) => {
+              e.stopPropagation()
+              const r = e.currentTarget.getBoundingClientRect()
+              // Reuse the context menu, anchored under the kebab.
+              const anchor = {
+                clientX: r.left,
+                clientY: r.bottom + 4,
+                preventDefault: () => undefined,
+                stopPropagation: () => undefined,
+              } as unknown as React.MouseEvent
+              onFolderContextMenu(anchor, node.id)
+            }}
+          >
+            <IconKebab size={15} />
+          </span>
+        ) : null}
       </div>
       {hasChildren && expanded
         ? node.children!.map((child) => (
@@ -311,9 +364,16 @@ export function FolderTree() {
   const [name, setName] = useState('')
   const [destId, setDestId] = useState('')
 
+  const proMode = useUiStore((st) => st.proMode)
+  const setFolderCollapsed = useUiStore((st) => st.setFolderCollapsed)
+  const [sortDesc, setSortDesc] = useState(false)
+  const [proFilterOpen, setProFilterOpen] = useState(false)
   const visible = useMemo(
-    () => filterTree(folders, folderFilter),
-    [folders, folderFilter],
+    () => {
+      const filtered = filterTree(folders, folderFilter)
+      return proMode && sortDesc ? reverseTree(filtered) : filtered
+    },
+    [folders, folderFilter, proMode, sortDesc],
   )
   const flat = useMemo(() => collectFolderOptions(folders), [folders])
   const selectedIds = getSelectedFolderIds()
@@ -589,6 +649,89 @@ export function FolderTree() {
 
   return (
     <div className={styles.panel}>
+      {proMode ? (
+        <>
+          <div className={styles.proHead}>
+            <h2 className={styles.proTitle}>
+              Folders
+              {hasMultiFolderSelection ? (
+                <span className={styles.count}>
+                  {' '}
+                  {selectedFolderIds.size} selected ·{' '}
+                  <button type="button" className={styles.linkBtn} onClick={clearFolderSelection}>
+                    Clear
+                  </button>
+                </span>
+              ) : null}
+            </h2>
+            <button
+              type="button"
+              className={styles.proIconBtn}
+              title="Filter folders"
+              aria-label="Filter folders"
+              aria-pressed={proFilterOpen || Boolean(folderFilter)}
+              onClick={() => {
+                if (proFilterOpen) setFolderFilter('')
+                setProFilterOpen(!proFilterOpen)
+              }}
+            >
+              <IconSearch size={15} />
+            </button>
+            <button
+              type="button"
+              className={styles.proIconBtn}
+              title="Refresh"
+              aria-label="Refresh folders"
+              onClick={() => void loadFolders()}
+            >
+              <IconRefresh />
+            </button>
+            <button
+              type="button"
+              className={styles.proIconBtn}
+              title="Collapse folders"
+              aria-label="Collapse folders"
+              onClick={() => setFolderCollapsed(true)}
+            >
+              <IconChevronLeft size={15} />
+            </button>
+          </div>
+          <div className={styles.proSubhead}>
+            <button
+              type="button"
+              className={styles.proAdd}
+              title="New folder"
+              aria-label="Create folder"
+              onClick={() => {
+                setName('New folder')
+                setCreateOpen(true)
+              }}
+            >
+              <IconPlus size={15} />
+            </button>
+            <button
+              type="button"
+              className={styles.proSort}
+              title={sortDesc ? 'Sorted by name, descending' : 'Sorted by name, ascending'}
+              onClick={() => setSortDesc((v) => !v)}
+            >
+              Name {sortDesc ? <IconArrowDown /> : <IconArrowUp />}
+            </button>
+          </div>
+          {proFilterOpen || folderFilter ? (
+            <div className={styles.search}>
+              <SearchInput
+                autoFocus
+                placeholder="Filter folders…"
+                value={folderFilter}
+                onChange={(e) => setFolderFilter(e.target.value)}
+                aria-label="Filter folders"
+              />
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
       <div className={styles.toolbar}>
         <span className={styles.title}>
           Folders
@@ -674,6 +817,8 @@ export function FolderTree() {
           aria-label="Filter folders"
         />
       </div>
+        </>
+      )}
       {draggingArticleIds.length > 0 ? (
         <p className={styles.dropHint}>
           Drop on a folder below to move{' '}
@@ -763,7 +908,7 @@ export function FolderTree() {
           ))
         )}
       </div>
-      <p className={styles.hint}>
+      <p className={styles.hint} hidden={proMode}>
         Tip: check boxes or Ctrl/Cmd+click to multi-select folders. Drag folders onto
         another folder to move them. Right-click for Cut / Copy / Paste. Shift+click
         selects a range.

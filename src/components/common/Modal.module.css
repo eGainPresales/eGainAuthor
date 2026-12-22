@@ -26,6 +26,21 @@
   width: min(560px, 100%);
 }
 
+.dialogXl {
+  width: min(1320px, 96vw);
+  height: min(860px, 92vh);
+  max-height: 92vh;
+}
+
+.bodyFill {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .header {
   display: flex;
   align-items: center;

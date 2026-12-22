@@ -1,0 +1,331 @@
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--eg-ink);
+}
+
+.value {
+  font-size: 0.85rem;
+  color: var(--eg-ink-secondary);
+  word-break: break-word;
+  min-width: 0;
+}
+
+.hint {
+  font-size: 0.7rem;
+  color: var(--eg-muted);
+}
+
+.empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--eg-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--eg-danger);
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--eg-border);
+  border-radius: 6px;
+  padding: 0.42rem 0.55rem;
+  font-size: 0.85rem;
+  background: var(--eg-surface);
+  color: var(--eg-ink);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--eg-brand);
+  box-shadow: 0 0 0 2px var(--eg-brand-soft);
+}
+
+.textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.switchRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--eg-ink);
+}
+
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--eg-border-strong);
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 140ms ease;
+}
+
+.switch[data-on] {
+  background: var(--eg-brand);
+}
+
+.switch[data-on] span {
+  transform: translateX(14px);
+}
+
+.checkList {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.checkList label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--eg-ink);
+}
+
+.checkList input,
+.treeRow input {
+  accent-color: var(--eg-brand);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--eg-ink);
+}
+
+.list li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.remove {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--eg-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.75rem;
+}
+
+.remove:hover:not(:disabled) {
+  background: var(--eg-danger-bg);
+  color: var(--eg-danger);
+}
+
+.addRow {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.addCol {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: end;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--eg-brand-soft);
+  color: var(--eg-brand-dark);
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.1rem;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.chip button:hover {
+  opacity: 1;
+}
+
+.tree {
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--eg-border);
+  border-radius: 6px;
+  padding: 0.35rem 0;
+}
+
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.treeRow label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.treeChevron {
+  width: 1.4rem;
+  border: 0;
+  background: transparent;
+  color: var(--eg-muted);
+  cursor: pointer;
+}
+
+.treeChevron:disabled {
+  cursor: default;
+}
+
+.pickList {
+  margin-top: 0.6rem;
+  max-height: 50vh;
+  overflow: auto;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.pickItem {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: grid;
+}
+
+.pickItem:hover {
+  background: var(--eg-brand-softer);
+}
+
+.pickItem strong {
+  font-size: 0.875rem;
+  color: var(--eg-ink);
+}
+
+.pickItem span {
+  font-size: 0.72rem;
+  color: var(--eg-muted);
+}
+
+.notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.notes li {
+  position: relative;
+  padding: 0.45rem 1.8rem 0.45rem 0.6rem;
+  border-left: 3px solid var(--eg-brand-soft);
+  background: var(--eg-surface-2);
+  border-radius: 4px;
+}
+
+.notes p {
+  margin: 0 0 0.2rem;
+  font-size: 0.84rem;
+  color: var(--eg-ink);
+  white-space: pre-wrap;
+}
+
+.notes span {
+  font-size: 0.7rem;
+  color: var(--eg-muted);
+}
+
+.notes .remove {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.25rem;
+}
+
+.attach {
+  display: grid;
+}
+
+.attach strong {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attach span {
+  font-size: 0.7rem;
+  color: var(--eg-muted);
+}
+
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--eg-surface);
+  border-top: 1px solid var(--eg-border);
+  z-index: 2;
+}
+
+.saveNote {
+  margin-right: auto;
+  font-size: 0.75rem;
+  color: var(--eg-muted);
+}

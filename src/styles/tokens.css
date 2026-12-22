@@ -48,3 +48,47 @@
   --eg-font-display: 'Open Sans', 'Segoe UI', sans-serif;
   --eg-focus: 0 0 0 2px var(--eg-surface), 0 0 0 4px var(--eg-brand);
 }
+
+/* Pro UI (AI Knowledge Hub look) — scoped by <html data-ui="pro"> */
+html[data-ui='pro'] {
+  --eg-pro-bg: #f8eff6;
+  --eg-pro-card: #ffffff;
+  --eg-pro-card-radius: 12px;
+  --eg-pro-gap: 10px;
+  --eg-pro-hover: #f4f1f5;
+  --eg-pro-selected: #efedf0;
+  --eg-pro-nav-active: #f6dcee;
+  --eg-header-h: 56px;
+  --eg-sidebar: #ffffff;
+  --eg-surface-2: #f8eff6;
+}
+
+
+/* ---------- Working feedback (src/store/activityStore.ts) ---------- */
+html[data-busy] {
+  cursor: progress;
+}
+
+/* The control that started the work: a pulsing outline (no layout change). */
+[data-busy='true']:not(html) {
+  cursor: progress;
+  outline: 2px solid var(--eg-brand, #b5006c);
+  outline-offset: 2px;
+  animation: eg-busy-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes eg-busy-pulse {
+  0%,
+  100% {
+    outline-color: var(--eg-brand, #b5006c);
+  }
+  50% {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-busy='true']:not(html) {
+    animation: none;
+  }
+}

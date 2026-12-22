@@ -580,6 +580,7 @@ export const useConsoleStore = create<ConsoleStore>((set, get) => ({
             workflow: article.workflow ?? a.workflow,
             workflowId: article.workflowId ?? a.workflowId,
             publishedVersionLive: article.publishedVersionLive ?? a.publishedVersionLive,
+            expired: article.expired ?? a.expired,
             inReview: article.inReview,
             latestVersionIsDraft: article.latestVersionIsDraft,
           }
@@ -593,10 +594,17 @@ export const useConsoleStore = create<ConsoleStore>((set, get) => ({
 
     // Keep editor drafts (often TinyMCE-normalized) so a save/check-in does not
     // reintroduce a false dirty flag when the API returns different markup.
+    // Edit / change-type responses omit workflow info; keep what we had.
+    const prev = state.articleDetail?.id === article.id ? state.articleDetail : null
     set({
       articles,
       articleDetail: {
         ...article,
+        workflow: article.workflow ?? prev?.workflow,
+        workflowId: article.workflowId ?? prev?.workflowId,
+        reviewStage: article.reviewStage ?? prev?.reviewStage,
+        reviewStageId: article.reviewStageId ?? prev?.reviewStageId,
+        publishedVersionLive: article.publishedVersionLive ?? prev?.publishedVersionLive,
         name: state.draftTitle || article.name,
         content: state.draftContent || article.content,
         lastModifiedDate:

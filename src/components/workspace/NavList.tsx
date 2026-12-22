@@ -2,6 +2,8 @@ import clsx from 'clsx'
 import { Button } from '@/components/common/Button'
 import { SkeletonList } from '@/components/common/Skeleton'
 import treeStyles from '@/components/folders/FolderTree.module.css'
+import { useUiStore } from '@/store/uiStore'
+import { IconChevronLeft, IconRefresh } from '@/components/common/ProIcons'
 import styles from './Workspace.module.css'
 
 export type NavItem =
@@ -28,8 +30,36 @@ export function NavList({
   onRefresh,
   emptyText = 'Nothing here.',
 }: Props) {
+  const proMode = useUiStore((s) => s.proMode)
+  const setFolderCollapsed = useUiStore((s) => s.setFolderCollapsed)
   return (
     <div className={treeStyles.panel}>
+      {proMode ? (
+        <div className={treeStyles.proHead}>
+          <h2 className={treeStyles.proTitle}>{title}</h2>
+          {onRefresh ? (
+            <button
+              type="button"
+              className={treeStyles.proIconBtn}
+              title="Refresh"
+              aria-label={`Refresh ${title}`}
+              disabled={loading}
+              onClick={onRefresh}
+            >
+              <IconRefresh />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={treeStyles.proIconBtn}
+            title={`Collapse ${title}`}
+            aria-label={`Collapse ${title}`}
+            onClick={() => setFolderCollapsed(true)}
+          >
+            <IconChevronLeft size={15} />
+          </button>
+        </div>
+      ) : (
       <div className={treeStyles.toolbar}>
         <span className={treeStyles.title}>{title}</span>
         {onRefresh ? (
@@ -46,6 +76,7 @@ export function NavList({
           </Button>
         ) : null}
       </div>
+      )}
       <div className={`${treeStyles.tree} app-scroll`} role="listbox" aria-label={title}>
         {loading && items.length === 0 ? (
           <SkeletonList rows={5} />
@@ -68,6 +99,7 @@ export function NavList({
                   treeStyles.nodeBtn,
                   styles.navItem,
                   activeId === item.id && treeStyles.nodeSelected,
+                  activeId === item.id && proMode && treeStyles.nodeOpen,
                 )}
                 style={{ paddingLeft: `${0.45 + (item.depth ?? 0) * 0.85}rem` }}
                 onClick={() => onSelect(item.id)}

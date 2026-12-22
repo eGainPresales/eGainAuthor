@@ -8,8 +8,16 @@ import type {
   ArticleTemplate,
   ArticleType,
   ArticleVersion,
+  ArticleVersionDetail,
+  ReferenceItem,
   AttachmentRef,
+  ArticleNote,
+  CompliancePolicy,
+  CustomAttribute,
+  CustomAttributeDef,
   FolderNode,
+  Portal,
+  TopicNode,
   TopicRef,
   UserProfile,
 } from '@/types'
@@ -28,6 +36,24 @@ function pickString(...vals: unknown[]): string | undefined {
     if (typeof v === 'number') return String(v)
   }
   return undefined
+}
+
+/**
+ * Display name of a platform:User (v20 `created.user`, `lastModified.user`,
+ * `lock.lockedBy`, `ownedBy`): first + last, else screen/login name.
+ */
+export function userDisplayName(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw.trim() || undefined
+  const u = asRecord(raw)
+  const full = [u.firstName, u.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ')
+  // v20 platform:User: name = login name; firstName/lastName = the person's name.
+  return pickString(full, u.screenName, u.name, u.userName, u.loginId, u.loginName)
+}
+
+/** User from a "date + user" stamp ({date, user:{…}}) or a bare user object. */
+function stampUser(raw: unknown): string | undefined {
+  const r = asRecord(raw)
+  return userDisplayName(r.user) ?? (r.date ? undefined : userDisplayName(raw))
 }
 
 function pickDate(obj: Record<string, unknown>, ...keys: string[]): string | undefined {
@@ -304,14 +330,23 @@ export function isCheckedOutByUser(
 export function mapArticleSummary(raw: unknown, folderIdFallback?: string): ArticleSummary {
   const o = asRecord(raw)
   const folder = asRecord(o.folder)
-  const createdBy = asRecord(o.createdBy ?? o.created)
   const lang = asRecord(o.language)
   // eGain stores the display title on versions.version[].name (not article.name)
   const version = pickLatestVersion(o)
   const versionType = asRecord(version.articleType)
   const lastMod = asRecord(version.lastModified ?? o.lastModified)
-  const lastModBy = asRecord(lastMod.user ?? o.lastModifiedBy)
   const checkoutUser = pickCheckoutUser(o, version)
+  // v20: created/lastModified are {date, user:{id,name,…}} on the article and on each version.
+  const versionsList = unwrapList(o.versions ?? o.version, ['version'])
+  const firstVersion = asRecord(versionsList[versionsList.length - 1])
+  const createdByName =
+    stampUser(o.created) ??
+    stampUser(firstVersion.created) ??
+    stampUser(version.created) ??
+    userDisplayName(o.createdBy) ??
+    userDisplayName(o.author)
+  const lastModByName =
+    stampUser(lastMod) ?? stampUser(o.lastModified) ?? userDisplayName(o.lastModifiedBy)
   const lock = asRecord(o.lock ?? version.lock)
   const checkedOut = Boolean(
     o.checkedOut === true ||
@@ -323,6 +358,18 @@ export function mapArticleSummary(raw: unknown, folderIdFallback?: string): Arti
       checkoutUser.name ||
       isCheckoutArticleState(version.articleState ?? version.state ?? o.articleState),
   )
+
+  // Expired: any version reports articleState "expired", or the published
+  // version's expiration date is in the past.
+  const allVersions = unwrapList(o.versions ?? o.version, ['version']).map(asRecord)
+  const expired =
+    allVersions.some((v) => String(v.articleState ?? v.state ?? '').toLowerCase() === 'expired') ||
+    String(o.articleState ?? o.state ?? '').toLowerCase() === 'expired' ||
+    allVersions.some((v) => {
+      if (String(v.articleState ?? v.state ?? '').toLowerCase() !== 'published') return false
+      const d = pickDate(v, 'expirationDate')
+      return Boolean(d && new Date(d).getTime() < Date.now())
+    })
 
   return {
     id: pickString(o.id, o.articleId) ?? '',
@@ -347,26 +394,18 @@ export function mapArticleSummary(raw: unknown, folderIdFallback?: string): Arti
       o.articleType,
       o.type,
     ),
-    author: pickString(
-      createdBy.name,
-      createdBy.userName,
-      o.author,
-      o.createdBy,
-    ),
-    createdBy: pickString(createdBy.name, createdBy.userName, o.createdBy),
+    author: createdByName ?? userDisplayName(version.ownedBy ?? o.ownedBy),
+    createdBy: createdByName,
     createdDate: pickDate(o, 'created', 'createdDate'),
-    lastModifiedBy: pickString(lastModBy.name, lastModBy.userName, o.lastModifiedBy),
+    lastModifiedBy: lastModByName,
     // Only version lastModified — article-level date is a different field.
     lastModifiedDate: extractVersionLastModified(o),
     language: pickString(lang.code, o.language, o.$lang) ?? 'en-us',
+    expired: expired || undefined,
     checkedOut,
-    checkedOutBy: pickString(
-      checkoutUser.name,
-      checkoutUser.screenName,
-      checkoutUser.userName,
-      checkoutUser.loginId,
-      typeof o.checkedOutBy === 'string' ? o.checkedOutBy : undefined,
-    ),
+    checkedOutBy:
+      userDisplayName(checkoutUser) ??
+      (typeof o.checkedOutBy === 'string' ? o.checkedOutBy : undefined),
     checkedOutById: pickString(
       checkoutUser.id,
       checkoutUser.userId,
@@ -379,9 +418,10 @@ export function mapArticleSummary(raw: unknown, folderIdFallback?: string): Arti
       o.versionNumber,
     ),
     versionId: pickString(version.id, version.versionId),
+    // XSD: versions.version[].includeInGenAI (older payloads put it on the article).
     includeInGenAI:
-      o.includeInGenAI === true ||
-      o.includeInGenAI === 'yes' ||
+      isTrue(version.includeInGenAI) ||
+      isTrue(o.includeInGenAI) ||
       o.includeInGenAi === true ||
       asRecord(o.genAI).include === true,
     reviewStage: pickString(
@@ -466,7 +506,7 @@ export function mapArticleDetail(raw: unknown, folderIdFallback?: string): Artic
         id: pickString(x.id, x.versionId) ?? '',
         versionNumber: pickString(x.versionNumber, x.number, x.id),
         createdDate: pickDate(x, 'created', 'createdDate'),
-        createdBy: pickString(asRecord(x.createdBy).name, x.createdBy),
+        createdBy: stampUser(x.created) ?? userDisplayName(x.createdBy),
         isPublished: Boolean(x.isPublished ?? x.published),
         label: pickString(x.label, x.name),
       }
@@ -489,15 +529,162 @@ export function mapArticleDetail(raw: unknown, folderIdFallback?: string): Artic
     topics,
     attachments,
     versions,
-    customAttributes: unwrapList(o.customAttributes ?? o.customAttribute, [
-      'customAttribute',
-    ]).map((c) => {
-      const x = asRecord(c)
+    customAttributes: mapCustomAttributes(o.customAttributes ?? o.customAttribute),
+    relatedQuestions: unwrapList(o.relatedQuestions ?? o.relatedQuestion, ['relatedQuestion'])
+      .map((q) => (typeof q === 'string' ? q : pickString(asRecord(q).value, asRecord(q).question)))
+      .filter((q): q is string => Boolean(q && q.trim())),
+    additionalInfo: pickString(version.additionalInfo, o.additionalInfo),
+    label: pickString(version.label, o.label),
+    imageUrl: pickString(version.imageUrl, o.imageUrl),
+  }
+}
+
+/**
+ * customAttributes.customAttribute[] = {attribName, attribValues:{attribValue:[{value}]}}
+ * (common.xsd CustomAttribute / AttribValues / L10NString).
+ */
+export function mapCustomAttributes(raw: unknown): CustomAttribute[] {
+  return unwrapList(raw, ['customAttribute']).map((c) => {
+    const x = asRecord(c)
+    const rawValues = unwrapList(x.attribValues ?? x.attribValue ?? x.values, ['attribValue', 'value'])
+    let values = rawValues
+      .map((v) =>
+        typeof v === 'string' || typeof v === 'number'
+          ? String(v)
+          : pickString(asRecord(v).value, asRecord(v).displayValue),
+      )
+      .filter((v): v is string => v != null)
+    if (!values.length) {
+      const single = pickString(x.value, typeof x.attribValue === 'string' ? x.attribValue : undefined)
+      if (single != null) values = [single]
+    }
+    return {
+      name: pickString(x.attribName, x.name) ?? '',
+      value: values.join(', '),
+      values,
+    }
+  }).filter((c) => c.name)
+}
+
+/** Body shape for edit/create: only attributes with a name. */
+export function customAttributesBody(attrs: CustomAttribute[]) {
+  return {
+    customAttribute: attrs.map((a) => ({
+      attribName: a.name,
+      attribValues: {
+        attribValue: (a.values && a.values.length ? a.values : [a.value]).map((value) => ({ value })),
+      },
+    })),
+  }
+}
+
+/** GET /kb/article/attributes?$attribute=custom → attributes.attribute[] (v3 common/attributes.xsd). */
+export function mapCustomAttributeDefs(raw: unknown): CustomAttributeDef[] {
+  return unwrapList(raw, ['attribute', 'attributes'])
+    .map((a) => {
+      const x = asRecord(a)
+      const dataTypeRaw = x.dataType
+      const dataType =
+        (typeof dataTypeRaw === 'string'
+          ? dataTypeRaw
+          : pickString(asRecord(dataTypeRaw).value, asRecord(dataTypeRaw).name, asRecord(dataTypeRaw).type)) ??
+        'string'
+      const opts = asRecord(x.options)
+      const options = unwrapList(opts.option ?? x.options, ['option']).map((op) => {
+        const y = asRecord(op)
+        const value = pickString(y.value, typeof op === 'string' ? op : undefined) ?? ''
+        return { value, label: pickString(y.displayValue, y.value) ?? value }
+      }).filter((op) => op.value)
       return {
         name: pickString(x.name, x.attribName) ?? '',
-        value: pickString(x.value, x.attribValue) ?? '',
+        displayName: pickString(x.displayName, x.name) ?? '',
+        dataType: dataType.toLowerCase(),
+        options: options.length ? options : undefined,
+        multiSelect: isTrue(opts.multiSelect),
+        isRequired: isTrue(x.isRequired),
+        isEditable: x.isEditable === undefined ? true : isTrue(x.isEditable),
+        maxLength: Number(x.dataSize) || undefined,
       }
-    }),
+    })
+    .filter((d) => d.name)
+}
+
+export function mapTopic(raw: unknown): TopicNode {
+  const x = asRecord(raw)
+  return {
+    id: pickString(x.id) ?? '',
+    name: pickString(x.name) ?? 'Untitled topic',
+    parentId: pickString(asRecord(x.parentTopic).id),
+    childCount: Number(x.childTopicCount ?? x.childCount) || 0,
+    path: pickString(x.path),
+  }
+}
+
+export function mapCompliancePolicy(raw: unknown): CompliancePolicy {
+  const x = asRecord(raw)
+  return {
+    id: pickString(x.id) ?? '',
+    name: pickString(x.name) ?? 'Policy',
+    description: pickString(x.description),
+  }
+}
+
+export function mapNote(raw: unknown): ArticleNote {
+  const x = asRecord(raw)
+  const created = asRecord(x.created)
+  return {
+    id: pickString(x.id) ?? '',
+    content: pickString(x.content, x.text) ?? '',
+    createdDate: pickDate(x, 'created', 'createdDate'),
+    createdBy: userDisplayName(created.user),
+  }
+}
+
+/** v20 kb/portal.xsd → Portal (only the settings this console edits). */
+export function mapPortal(raw: unknown): Portal {
+  const x = asRecord(raw)
+  const sec = asRecord(x.securitySettings)
+  const art = asRecord(x.articleSettings)
+  const rel = asRecord(art.relatedArticleSettings)
+  const search = asRecord(x.searchSettings)
+  const dept = asRecord(x.department)
+  const sortOrder = pickString(asRecord(art.sortOrderInTopic).value, art.sortOrderInTopic)
+  const topicsBlock = asRecord(x.topics)
+  return {
+    id: pickString(x.id) ?? '',
+    name: pickString(x.name) ?? 'Untitled portal',
+    description: pickString(x.description),
+    departmentId: pickString(dept.id),
+    departmentName: pickString(dept.name),
+    defaultLanguage: pickString(asRecord(x.defaultKBLanguage).code),
+    topics: unwrapList(topicsBlock.selectedTopics ?? x.topics, ['selectedTopics', 'topic']).map((t) => {
+      const y = asRecord(t)
+      return { id: pickString(y.id) ?? '', name: pickString(y.name) ?? pickString(y.id) ?? '' }
+    }).filter((t) => t.id),
+    allowCustomerAccess: sec.allowCustomerAccess === undefined ? undefined : isTrue(sec.allowCustomerAccess),
+    requireCustomerAuthentication:
+      sec.requireCustomerAuthentication === undefined ? undefined : isTrue(sec.requireCustomerAuthentication),
+    captchaEnabled: sec.captchaEnabled === undefined ? undefined : isTrue(sec.captchaEnabled),
+    sortOrderInTopic:
+      sortOrder?.toUpperCase() === 'ALPHABETICALLY'
+        ? 'ALPHABETICALLY'
+        : sortOrder
+          ? 'POPULARITY'
+          : undefined,
+    showRelatedArticleSection:
+      rel.showRelatedArticleSection === undefined ? undefined : isTrue(rel.showRelatedArticleSection),
+    includeArticlesInSameTopic:
+      rel.includeArticlesInSameTopic === undefined ? undefined : isTrue(rel.includeArticlesInSameTopic),
+    enableSpellCheck: search.enableSpellCheck === undefined ? undefined : isTrue(search.enableSpellCheck),
+    enableInstantAnswers:
+      search.enableInstantAnswers === undefined ? undefined : isTrue(search.enableInstantAnswers),
+    maxSearchResultsSize: Number(search.maxSearchResultsSize) || undefined,
+    isMaster: isTrue(x.isMaster),
+    isDefaultPortalForSolve: isTrue(x.isDefaultPortalForSolve ?? x.defaultPortalForSolve),
+    customerURL: pickString(x.customerURL),
+    agentURL: pickString(x.agentURL),
+    createdDate: pickDate(x, 'created'),
+    lastModifiedDate: pickDate(x, 'lastModified'),
   }
 }
 
@@ -801,5 +988,117 @@ export function mapArticleStageMoves(raw: unknown): ArticleStageMoves {
   return {
     forward: stagesFrom(o.forwardStages),
     backward: stagesFrom(o.backwardStages),
+  }
+}
+
+// ---- Versions & references ---------------------------------------------------
+
+/** One entry of `versions.version[]` from GET kb/article/{id}/version[/{vid}]. */
+export function mapVersion(raw: unknown): ArticleVersionDetail {
+  const x = asRecord(raw)
+  const state = pickString(x.articleState, x.state)?.toLowerCase()
+  const lastModified = asRecord(x.lastModified)
+  const created = asRecord(x.created)
+  const type = asRecord(x.articleType)
+  const attachments = unwrapList(x.attachments, ['attachment']).map((a) => {
+    const r = asRecord(a)
+    return {
+      id: pickString(r.id) ?? '',
+      name: pickString(r.name, r.fileName) ?? 'attachment',
+      size: typeof r.size === 'number' ? r.size : Number(r.size) || undefined,
+      contentType: pickString(r.contentType, r.type),
+    }
+  })
+  return {
+    id: pickString(x.id, x.versionId) ?? '',
+    versionNumber: pickString(x.versionNumber, x.number),
+    name: pickString(x.name),
+    label: pickString(x.label),
+    state,
+    isLive: isTrue(x.isLive),
+    isPublished: state === 'published',
+    publishCanceled: Number(x.isDeleted) === 3,
+    createdDate: pickString(created.date),
+    createdBy: userDisplayName(created.user),
+    lastModifiedDate: pickString(lastModified.date),
+    lastModifiedBy: userDisplayName(lastModified.user),
+    availabilityDate: pickDate(x, 'availabilityDate'),
+    expirationDate: pickDate(x, 'expirationDate'),
+    content: pickString(x.content),
+    description: pickString(x.description),
+    keywords: pickString(x.keywords),
+    summary: pickString(x.summary),
+    articleType: pickString(type.name, x.articleType),
+    ownedBy: userDisplayName(x.ownedBy),
+    translationStatus: pickString(x.translationStatus),
+    attachments,
+  }
+}
+
+/** Versions sit under the article: {article:[{versions:{version:[…]}}], paginationInfo}. */
+export function mapVersionList(payload: unknown): { versions: ArticleVersionDetail[]; total?: number } {
+  const root = asRecord(payload)
+  const article = asRecord(unwrapList(root, ['article'])[0])
+  const raw = unwrapList(article.versions ?? root.versions ?? root.version, ['version'])
+  const pag = asRecord(root.paginationInfo ?? article.paginationInfo)
+  const total = Number(pag.count)
+  return { versions: raw.map(mapVersion), total: Number.isFinite(total) && total > 0 ? total : undefined }
+}
+
+export function paginationCount(payload: unknown): number | undefined {
+  const n = Number(asRecord(asRecord(payload).paginationInfo).count)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+/** Folder path "Dept\Shared\…\Folder" → "…  > Folder" (drops the department/system prefix). */
+function folderLocation(path?: string): string | undefined {
+  if (!path) return undefined
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  // eGain paths start with the department, the Shared root and its system folders.
+  const shown = parts.length > 2 ? parts.slice(2) : parts
+  return shown.join(' > ') || undefined
+}
+
+/** A row of GET kb/references/{type}/{clause}/{id}. */
+export function mapReferenceItem(raw: unknown, kind: 'article' | 'casebase' | 'bookmark' | 'other'): ReferenceItem {
+  const x = asRecord(raw)
+  const created = asRecord(x.created)
+  if (kind === 'article') {
+    const folder = asRecord(x.folder)
+    return {
+      id: pickString(x.id) ?? '',
+      name: pickString(x.name, asRecord(unwrapList(x.versions, ['version'])[0]).name) ?? '(untitled)',
+      displayId: pickString(x.alternateId, x.id),
+      location: folderLocation(pickString(folder.path)),
+      owner: userDisplayName(x.ownedByUser ?? x.ownedBy),
+      folderId: pickString(folder.id),
+    }
+  }
+  if (kind === 'bookmark') {
+    const t = asRecord(x.bookmarkType)
+    const q = asRecord(x.queue)
+    return {
+      id: pickString(q.id, x.id) ?? '',
+      name: pickString(t.displayValue, x.name) ?? 'Bookmark',
+      displayId: pickString(q.id, x.id),
+      owner: userDisplayName(created.user),
+    }
+  }
+  if (kind === 'casebase') {
+    const cb = asRecord(x.casebase)
+    const cl = asRecord(x.cluster)
+    return {
+      id: pickString(x.id) ?? '',
+      name: pickString(x.name, x.text) ?? '(untitled)',
+      displayId: pickString(x.id),
+      location: [pickString(cb.name), pickString(cl.name)].filter(Boolean).join(' > ') || undefined,
+      owner: userDisplayName(cl.writer ?? created.user),
+    }
+  }
+  return {
+    id: pickString(x.id) ?? '',
+    name: pickString(x.name, x.displayName) ?? '(untitled)',
+    displayId: pickString(x.id),
+    owner: userDisplayName(created.user ?? x.owner),
   }
 }

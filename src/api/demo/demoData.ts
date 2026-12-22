@@ -312,6 +312,8 @@ export function seedArticles(): ArticleDetail[] {
     {
       id: 'a-1006',
       name: 'Data retention policy summary',
+      // Expired last week: shows the expired icon in the article list.
+      expiryDate: ago(7),
       alternateId: 'KB-1006',
       folderId: 'f-policies',
       status: 'live',
@@ -573,3 +575,91 @@ export const demoQuickAccessLists: (QuickAccessList & { articleIds: string[] })[
     articleIds: ['a-1007', 'a-1010'],
   },
 ]
+
+// ---- Properties / portals (Demo Mode) -------------------------------------
+
+export const demoTopics: { id: string; name: string; parentId?: string }[] = [
+  { id: 't-1', name: 'Onboarding' },
+  { id: 't-2', name: 'Getting Started', parentId: 't-1' },
+  { id: 't-3', name: 'Account' },
+  { id: 't-6', name: 'Passwords & Sign-in', parentId: 't-3' },
+  { id: 't-4', name: 'Billing' },
+  { id: 't-7', name: 'Invoices', parentId: 't-4' },
+  { id: 't-8', name: 'Refunds', parentId: 't-4' },
+  { id: 't-5', name: 'Compliance' },
+]
+
+export const demoCustomAttributeDefs = [
+  { name: 'Compliance', displayName: 'Compliance', dataType: 'string', options: [
+    { value: 'SOC2', label: 'SOC2' }, { value: 'HIPAA', label: 'HIPAA' }, { value: 'GDPR', label: 'GDPR' },
+  ] },
+  { name: 'Reviewer', displayName: 'Reviewer', dataType: 'string' },
+  { name: 'Sensitivity', displayName: 'Sensitivity', dataType: 'string', options: [
+    { value: 'Public', label: 'Public' }, { value: 'Internal', label: 'Internal' }, { value: 'Confidential', label: 'Confidential' },
+  ] },
+  { name: 'Product', displayName: 'Product', dataType: 'string', multiSelect: true, options: [
+    { value: 'Mobile', label: 'Mobile' }, { value: 'Web', label: 'Web' }, { value: 'Desktop', label: 'Desktop' },
+  ] },
+  { name: 'ReviewDue', displayName: 'Review due', dataType: 'date' },
+]
+
+export const demoCompliancePolicies = [
+  { id: 'cp-1', name: 'Legal review required', description: 'Legal signs off before publishing' },
+  { id: 'cp-2', name: 'Financial disclosures', description: 'Adds the standard disclosure footer' },
+]
+
+export function seedPortals() {
+  const now = new Date().toISOString()
+  return [
+    {
+      id: 'p-1001',
+      name: 'Customer Help Center',
+      description: 'Public self-service portal',
+      departmentId: '999',
+      departmentName: 'Knowledge Services',
+      defaultLanguage: 'en-us',
+      topics: [
+        { id: 't-1', name: 'Onboarding' },
+        { id: 't-3', name: 'Account' },
+        { id: 't-4', name: 'Billing' },
+      ],
+      allowCustomerAccess: true,
+      requireCustomerAuthentication: false,
+      sortOrderInTopic: 'POPULARITY' as const,
+      showRelatedArticleSection: true,
+      includeArticlesInSameTopic: true,
+      enableSpellCheck: true,
+      enableInstantAnswers: true,
+      maxSearchResultsSize: 25,
+      isMaster: false,
+      customerURL: 'https://demo.example.com/kb/help',
+      agentURL: 'https://demo.example.com/kb/agent',
+      createdDate: now,
+      lastModifiedDate: now,
+    },
+    {
+      id: 'p-1002',
+      name: 'Agent Knowledge',
+      description: 'Internal portal for contact-center agents',
+      departmentId: '999',
+      departmentName: 'Knowledge Services',
+      defaultLanguage: 'en-us',
+      topics: [
+        { id: 't-3', name: 'Account' },
+        { id: 't-5', name: 'Compliance' },
+      ],
+      allowCustomerAccess: false,
+      requireCustomerAuthentication: true,
+      sortOrderInTopic: 'ALPHABETICALLY' as const,
+      showRelatedArticleSection: true,
+      includeArticlesInSameTopic: false,
+      enableSpellCheck: true,
+      enableInstantAnswers: false,
+      maxSearchResultsSize: 50,
+      isMaster: true,
+      agentURL: 'https://demo.example.com/kb/agents',
+      createdDate: now,
+      lastModifiedDate: now,
+    },
+  ]
+}

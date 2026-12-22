@@ -162,23 +162,259 @@
 }
 
 /* Published version still live while a newer version is being worked on */
-.liveAlso {
-  display: inline-flex;
+
+
+/* ---------- Pro ---------- */
+.proHead {
+  display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: var(--eg-radius);
-  background: var(--eg-success-bg);
-  color: var(--eg-success);
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+  gap: 0.2rem;
+  padding: 0.85rem 0.75rem 0.35rem 1rem;
 }
 
-.liveDot {
-  width: 0.45rem;
-  height: 0.45rem;
+.proTitle {
+  margin: 0 auto 0 0;
+  font-size: 1.3rem;
+  font-weight: 400;
+  color: var(--eg-ink);
+}
+
+.proIconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--eg-ink-secondary);
+  cursor: pointer;
+}
+
+.proIconBtn:hover {
+  background: var(--eg-pro-hover);
+  color: var(--eg-ink);
+}
+
+.proSubhead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0.65rem 1rem;
+}
+
+.proAdd,
+.proAddGhost {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
   border-radius: 50%;
-  background: currentColor;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.proAdd {
+  background: var(--eg-brand);
+  color: #fff;
+}
+
+.proAdd:hover:not(:disabled) {
+  background: var(--eg-brand-dark);
+}
+
+.proAddGhost {
+  background: var(--eg-surface-3);
+  color: var(--eg-ink-secondary);
+}
+
+.proAddGhost:hover:not(:disabled) {
+  background: var(--eg-border);
+  color: var(--eg-ink);
+}
+
+.proAdd:disabled,
+.proAddGhost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.proSort {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 0;
+  background: transparent;
+  color: var(--eg-ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+  padding: 0.2rem 0.3rem;
+  border-radius: 6px;
+}
+
+.proSort:hover {
+  background: var(--eg-pro-hover);
+}
+
+.proFilter {
+  padding: 0 0.75rem 0.6rem 1rem;
+}
+
+.proFilter input {
+  border-radius: 6px;
+}
+
+.proSelBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.6rem;
+  margin: 0 0.75rem 0.5rem 1rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  background: var(--eg-brand-softer);
+  font-size: 0.78rem;
+}
+
+.proSelBar span {
+  font-weight: 700;
+  color: var(--eg-brand-dark);
+  margin-right: auto;
+}
+
+.proSelBar button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--eg-brand);
+  font-weight: 600;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.proSelBar button:hover {
+  text-decoration: underline;
+}
+
+:global(html[data-ui='pro']) .list {
+  padding: 0 0 0.25rem;
+}
+
+:global(html[data-ui='pro']) .item {
+  border-radius: 0;
+  margin: 0;
+  padding: 0.7rem 0.8rem 0.65rem 1rem;
+  border: 2px solid transparent;
+  border-bottom: 1px solid var(--eg-border);
+}
+
+:global(html[data-ui='pro']) .item:hover {
+  background: var(--eg-pro-hover);
+}
+
+:global(html[data-ui='pro']) .item[aria-selected='true'],
+:global(html[data-ui='pro']) .itemSelected {
+  background: var(--eg-pro-hover);
+}
+
+:global(html[data-ui='pro']) .itemPrimary,
+:global(html[data-ui='pro']) .itemPrimary:hover {
+  background: var(--eg-surface);
+  border: 2px solid var(--eg-brand);
+  border-radius: 6px;
+}
+
+.proRow {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.proName {
+  margin: 0 0 0.15rem;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: var(--eg-ink);
+  line-height: 1.3;
+}
+
+.proLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--eg-ink-secondary);
+}
+
+.proIcons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--eg-brand);
+}
+
+.proIcons span {
+  display: inline-grid;
+  place-items: center;
+}
+
+.proPager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid var(--eg-border);
+  font-size: 0.85rem;
+  color: var(--eg-ink-secondary);
+}
+
+.proPager button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--eg-ink-secondary);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 4px;
+}
+
+.proPager button svg + svg {
+  margin-left: -9px;
+}
+
+.proPager button:hover:not(:disabled) {
+  background: var(--eg-pro-hover);
+  color: var(--eg-ink);
+}
+
+.proPager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.proPager input {
+  width: 3.2rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--eg-border-strong);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  color: var(--eg-ink);
+}
+
+.iconLive {
+  color: var(--eg-success, #1d7a43);
+}
+
+.iconExpired {
+  color: var(--eg-danger, #b42318);
+}
+
+.iconOther {
+  color: var(--eg-muted);
 }

@@ -1,70 +1,35 @@
-import { useEffect, useState } from 'react'
-import { resolveArticleLastModified } from '@/api/articleStamp'
-import { isCheckedOutByUser } from '@/api/mappers'
+import { useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Modal } from '@/components/common/Modal'
-import { useConsoleStore } from '@/store/consoleStore'
-import { useSessionStore } from '@/store/sessionStore'
-import { useToastStore } from '@/store/toastStore'
 import { formatDate, statusLabel } from '@/utils/format'
+import { usePropertiesForm } from './usePropertiesForm'
+import {
+  AiSection,
+  AttachmentsSection,
+  ComplianceSection,
+  CustomAttributesSection,
+  DatesSection,
+  GeneralSection,
+  NotesSection,
+  QuestionsSection,
+  RelatedSection,
+  SaveBar,
+  TopicsSection,
+  TypeSection,
+} from './PropertySections'
 import styles from './PropertiesPanel.module.css'
 
 /** Form body for the article properties popup (no chrome — Modal supplies it). */
 export function PropertiesPanel() {
-  const {
-    articleDetail,
-    articleTypes,
-    language,
-    applyArticleApiResult,
-    draftTitle,
-  } = useConsoleStore()
-  const getClient = useSessionStore((s) => s.getClient)
-  const user = useSessionStore((s) => s.user)
-  const pushToast = useToastStore((s) => s.push)
-  const [notes, setNotes] = useState('')
-  const [includeGenAI, setIncludeGenAI] = useState(false)
-  const [articleType, setArticleType] = useState('General')
+  const form = usePropertiesForm()
+  const { articleDetail, language, canEdit } = form
   const [versionsOpen, setVersionsOpen] = useState(false)
-
-  useEffect(() => {
-    if (!articleDetail) return
-    setNotes(articleDetail.notes ?? '')
-    setIncludeGenAI(Boolean(articleDetail.includeInGenAI))
-    setArticleType(articleDetail.articleType ?? 'General')
-  }, [articleDetail])
 
   if (!articleDetail) {
     return (
       <EmptyState title="No selection" body="Select an article to view metadata." />
     )
-  }
-
-  const canEdit = isCheckedOutByUser(articleDetail, user)
-
-  const saveMeta = async () => {
-    try {
-      const latest = useConsoleStore.getState().articleDetail
-      const updated = await getClient().editArticle({
-        id: articleDetail.id,
-        notes,
-        includeInGenAI: includeGenAI,
-        articleType,
-        lastModifiedDate: resolveArticleLastModified(
-          articleDetail.id,
-          latest?.lastModifiedDate ?? articleDetail.lastModifiedDate,
-        ),
-        language,
-        name: draftTitle || articleDetail.name,
-      })
-      applyArticleApiResult(updated)
-      pushToast({ type: 'success', message: 'Properties saved' })
-    } catch (err) {
-      pushToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Could not save properties',
-      })
-    }
   }
 
   return (
@@ -115,102 +80,48 @@ export function PropertiesPanel() {
       </section>
 
       <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>General</h3>
+        <GeneralSection form={form} />
+      </section>
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Publishing dates</h3>
+        <DatesSection form={form} />
+      </section>
+      <section className={styles.field}>
         <h3 className={styles.sectionTitle}>Article type</h3>
-        <select
-          value={articleType}
-          disabled={!canEdit}
-          onChange={(e) => setArticleType(e.target.value)}
-        >
-          {(articleTypes.length
-            ? articleTypes
-            : [
-                { id: 'g', name: 'General' },
-                { id: 'f', name: 'FAQ' },
-              ]
-          ).map((t) => (
-            <option key={t.id} value={t.name}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        <TypeSection form={form} />
       </section>
-
-      <section>
+      <section className={styles.field}>
         <h3 className={styles.sectionTitle}>AI settings</h3>
-        <label className={styles.toggle}>
-          <input
-            type="checkbox"
-            checked={includeGenAI}
-            disabled={!canEdit}
-            onChange={(e) => setIncludeGenAI(e.target.checked)}
-          />
-          Include in GenAI
-        </label>
+        <AiSection form={form} />
       </section>
-
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Custom attributes</h3>
+        <CustomAttributesSection form={form} />
+      </section>
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Questions</h3>
+        <QuestionsSection form={form} />
+      </section>
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Topics</h3>
+        <TopicsSection form={form} />
+      </section>
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Related articles</h3>
+        <RelatedSection form={form} />
+      </section>
+      <section className={styles.field}>
+        <h3 className={styles.sectionTitle}>Compliance</h3>
+        <ComplianceSection form={form} />
+      </section>
       <section className={styles.field}>
         <h3 className={styles.sectionTitle}>Notes</h3>
-        <textarea
-          value={notes}
-          disabled={!canEdit}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Internal notes for authors…"
-        />
+        <NotesSection form={form} />
       </section>
-
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={!canEdit}
-        onClick={() => void saveMeta()}
-      >
-        Save properties
-      </Button>
-
-      <section>
-        <h3 className={styles.sectionTitle}>Topics</h3>
-        {articleDetail.topics?.length ? (
-          <div className={styles.chipList}>
-            {articleDetail.topics.map((t) => (
-              <span key={t.id} className={styles.chip}>
-                {t.name}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className={styles.value}>No topics</span>
-        )}
-      </section>
-
-      <section>
+      <section className={styles.field}>
         <h3 className={styles.sectionTitle}>Attachments</h3>
-        {articleDetail.attachments?.length ? (
-          articleDetail.attachments.map((a) => (
-            <div key={a.id} className={styles.attach}>
-              <strong>{a.name}</strong>
-              <div style={{ color: 'var(--eg-muted)', fontSize: '0.72rem' }}>
-                {a.contentType || 'file'}
-                {a.size ? ` · ${Math.round(a.size / 1024)} KB` : ''}
-              </div>
-            </div>
-          ))
-        ) : (
-          <span className={styles.value}>No attachments</span>
-        )}
-      </section>
-
-      <section>
-        <h3 className={styles.sectionTitle}>Custom attributes</h3>
-        {articleDetail.customAttributes?.length ? (
-          articleDetail.customAttributes.map((c) => (
-            <div key={c.name} className={styles.row}>
-              <span className={styles.label}>{c.name}</span>
-              <span className={styles.value}>{c.value}</span>
-            </div>
-          ))
-        ) : (
-          <span className={styles.value}>None</span>
-        )}
+        <AttachmentsSection form={form} />
       </section>
 
       <section>
@@ -249,6 +160,7 @@ export function PropertiesPanel() {
           <p style={{ color: 'var(--eg-muted)' }}>No version records available.</p>
         )}
       </Modal>
+      <SaveBar form={form} />
     </div>
   )
 }

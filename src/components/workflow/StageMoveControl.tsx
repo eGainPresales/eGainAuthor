@@ -16,8 +16,8 @@ type Props = {
 
 /**
  * Publish button for simple Draft → Published workflows; for workflows with
- * review stages, a "Move to stage" menu listing the stages the user may send
- * the article forward or back to.
+ * review stages, a split button: one click sends the article to the next
+ * stage, and the caret lists every stage the user may send it forward or back to.
  */
 export function StageMoveControl({ article, canEdit, onPublish, onChangeStage }: Props) {
   const getClient = useSessionStore((s) => s.getClient)
@@ -104,20 +104,43 @@ export function StageMoveControl({ article, canEdit, onPublish, onChangeStage }:
     s.id === publishedId || s.name.trim().toLowerCase() === 'published'
   const choose = (s: WorkflowStage) => void run(() => (isPublish(s) ? onPublish() : onChangeStage(s)))
   const loadingMoves = canEdit && !moves && !movesError
+  // The next stage is the nearest allowed forward stage in workflow order.
+  const next = [...forward].sort((a, b) => position(a) - position(b))[0]
+  const nextLabel = next ? (isPublish(next) ? 'Publish' : `Send to ${next.name}`) : null
 
   return (
     <div className={styles.move} ref={rootRef}>
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={!canEdit || busy}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={canEdit ? 'Move this article to another workflow stage' : 'Check out the article to move it'}
-        onClick={() => setOpen((v) => !v)}
-      >
-        Move to stage ▾
-      </Button>
+      <div className={styles.split}>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={!canEdit || busy || !next}
+          title={
+            !canEdit
+              ? 'Check out the article to move it'
+              : next
+                ? `Move this article to the next workflow stage: ${next.name}`
+                : loadingMoves
+                  ? 'Loading stages…'
+                  : 'No next stage is available to you'
+          }
+          onClick={() => next && choose(next)}
+        >
+          {nextLabel ?? (loadingMoves ? 'Loading…' : 'Next stage')}
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={!canEdit || busy}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="More stage moves"
+          title={canEdit ? 'Move this article to another workflow stage' : 'Check out the article to move it'}
+          onClick={() => setOpen((v) => !v)}
+        >
+          ▾
+        </Button>
+      </div>
       {open ? (
         <div className={styles.menu} role="menu">
           {loadingMoves ? <p className={styles.menuNote}>Loading stages…</p> : null}

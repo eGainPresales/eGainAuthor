@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { SkeletonBlock } from '@/components/common/Skeleton'
 import { HtmlEditor } from '@/components/editor/HtmlEditor'
 import { StageMoveControl } from '@/components/workflow/StageMoveControl'
+import { ArticleVersionsModal } from '@/components/versions/ArticleVersionsModal'
+import { ArticleReferencesModal } from '@/components/versions/ArticleReferencesModal'
 import { StageBadge } from '@/components/workflow/WorkflowStages'
 import { resolveArticleLastModified } from '@/api/articleStamp'
 import { isCheckedOutByUser } from '@/api/mappers'
@@ -15,8 +17,29 @@ import { useSessionStore } from '@/store/sessionStore'
 import { useToastStore } from '@/store/toastStore'
 import { folderPath } from '@/utils/deepLinks'
 import { formatDate, statusLabel } from '@/utils/format'
-import type { WorkflowStage } from '@/types'
+import type { FolderNode, WorkflowStage } from '@/types'
+import { useUiStore } from '@/store/uiStore'
+import {
+  IconCollapse,
+  IconExpand,
+  IconKebab,
+  IconPanelLeft,
+  IconPanelRight,
+} from '@/components/common/ProIcons'
 import styles from './ArticleEditor.module.css'
+
+/** Root → folder trail for the Pro breadcrumb. */
+function folderTrail(nodes: FolderNode[], id: string | null): FolderNode[] {
+  if (!id) return []
+  for (const n of nodes) {
+    if (n.id === id) return [n]
+    if (n.children?.length) {
+      const sub = folderTrail(n.children, id)
+      if (sub.length) return [n, ...sub]
+    }
+  }
+  return []
+}
 
 const AUTO_SAVE_IDLE_MS = 5000
 const SAVED_STATUS_MS = 2500
@@ -45,7 +68,24 @@ export function ArticleEditor({ onBackToList }: { onBackToList?: () => void } = 
     propertiesOpen,
     propertiesAnchored,
     setPropertiesOpen,
+    folders,
   } = useConsoleStore()
+  const proMode = useUiStore((s) => s.proMode)
+  const editorExpanded = useUiStore((s) => s.editorExpanded)
+  const setEditorExpanded = useUiStore((s) => s.setEditorExpanded)
+  const [proMenuOpen, setProMenuOpen] = useState(false)
+  const proMenuRef = useRef<HTMLDivElement>(null)
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [referencesOpen, setReferencesOpen] = useState(false)
+
+  useEffect(() => {
+    if (!proMenuOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (!proMenuRef.current?.contains(e.target as Node)) setProMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [proMenuOpen])
   const getClient = useSessionStore((s) => s.getClient)
   const user = useSessionStore((s) => s.user)
   const pushToast = useToastStore((s) => s.push)
@@ -283,7 +323,259 @@ export function ArticleEditor({ onBackToList }: { onBackToList?: () => void } = 
 
   // Remount editor when article or lock mode changes — not on every lastModified bump
   // (save/checkin would wipe the caret if LMD were in the key).
-  const contentKey = `${articleDetail.id}:${canEdit ? 'edit' : 'ro'}:${articleDetail.version ?? ''}`
+  const contentKey = `${articleDetail.id}:${canEdit ? 'edit' : 'ro'}:${articleDetail.version ?? ''}:${proMode ? 'pro' : 'std'}`
+
+  const saveHintText =
+    saveStatus === 'saving'
+      ? 'Saving…'
+      : saveStatus === 'saved'
+        ? 'Saved'
+        : articleDirty
+          ? 'Unsaved changes'
+          : null
+
+  // Article actions menu (upper right) — same items in both views.
+  const menuItem = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setProMenuOpen(false)
+        onClick()
+      }}
+    >
+      {label}
+    </button>
+  )
+  const articleMenuTop = (
+    <>
+      {menuItem('Article Versions', () => setVersionsOpen(true))}
+      {menuItem('References', () => setReferencesOpen(true))}
+      <hr className={styles.menuSep} />
+    </>
+  )
+  const dialogs = (
+    <>
+      <ArticleVersionsModal
+        open={versionsOpen}
+        onClose={() => setVersionsOpen(false)}
+        article={articleDetail}
+      />
+      <ArticleReferencesModal
+        open={referencesOpen}
+        onClose={() => setReferencesOpen(false)}
+        article={articleDetail}
+      />
+    </>
+  )
+
+  if (proMode) {
+    const trail = folderTrail(folders, articleDetail.folderId || selectedFolderId)
+    const statusText = (
+      articleDetail.reviewStage ||
+      statusLabel(articleDetail.status)
+    ).toUpperCase()
+    return (
+      <div className={clsx(styles.panel, styles.proPanel)}>
+        <div className={styles.proTop}>
+          <span className={styles.proIdChip}>{articleDetail.alternateId || articleDetail.id}</span>
+          <StageBadge
+            className={styles.proStatusChip}
+            stageName={statusText}
+            stageId={articleDetail.reviewStageId}
+            workflowId={articleDetail.workflowId}
+            workflowName={articleDetail.workflow}
+            articleName={articleDetail.name}
+            fallbackLabel={statusText}
+          />
+          {isCheckedOut && !canEdit ? (
+            <span
+              className={styles.lockedBy}
+              title={`Checked out by ${articleDetail.checkedOutBy || 'another user'}`}
+            >
+              <LockIcon /> {articleDetail.checkedOutBy || 'Locked'}
+            </span>
+          ) : null}
+          <span className={styles.proSpacer} />
+          {canEdit ? (
+            <>
+              <button
+                type="button"
+                className={styles.proPill}
+                disabled={!articleDirty}
+                onClick={() => void save().catch(() => undefined)}
+              >
+                Save
+              </button>
+              <button type="button" className={styles.proPill} onClick={() => void checkin()}>
+                Check In
+              </button>
+              <span className={styles.proStage}>
+                <StageMoveControl
+                  article={articleDetail}
+                  canEdit={canEdit}
+                  onPublish={publish}
+                  onChangeStage={changeStage}
+                />
+              </span>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={styles.proPill}
+              disabled={isCheckedOut}
+              title={isCheckedOut ? 'Checked out by another user' : 'Check out the article to edit it'}
+              onClick={() => void checkout()}
+            >
+              Edit
+            </button>
+          )}
+          <div className={styles.proMenuWrap} ref={proMenuRef}>
+            <button
+              type="button"
+              className={styles.proIconBtn}
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={proMenuOpen}
+              onClick={() => setProMenuOpen((v) => !v)}
+            >
+              <IconKebab />
+            </button>
+            {proMenuOpen ? (
+              <div className={styles.proMenu} role="menu">
+                {articleMenuTop}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProMenuOpen(false)
+                    void selectArticle(articleDetail.id)
+                  }}
+                >
+                  Reload article
+                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProMenuOpen(false)
+                      void checkin()
+                    }}
+                  >
+                    Check in
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProMenuOpen(false)
+                    setPropertiesOpen(!propertiesOpen)
+                  }}
+                >
+                  {propertiesOpen ? 'Hide properties' : 'Show properties'}
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className={styles.proIconBtn}
+            title={editorExpanded ? 'Show folders and articles' : 'Expand the editor'}
+            aria-label={editorExpanded ? 'Show folders and articles' : 'Expand the editor'}
+            onClick={() => setEditorExpanded(!editorExpanded)}
+          >
+            {editorExpanded ? <IconCollapse /> : <IconExpand />}
+          </button>
+          <button
+            type="button"
+            className={styles.proIconBtn}
+            title={propertiesOpen ? 'Hide properties' : 'Show properties'}
+            aria-label={propertiesOpen ? 'Hide properties' : 'Show properties'}
+            onClick={() => setPropertiesOpen(!propertiesOpen)}
+          >
+            {propertiesOpen ? <IconPanelRight /> : <IconPanelLeft />}
+          </button>
+        </div>
+
+        {trail.length ? (
+          <nav className={styles.proCrumbs} aria-label="Folder path">
+            {trail.map((f, i) => (
+              <span key={f.id}>
+                {i > 0 ? <span className={styles.proCrumbSep}>&gt;</span> : null}
+                {i === trail.length - 1 ? (
+                  <button
+                    type="button"
+                    className={styles.proCrumbCurrent}
+                    onClick={() => navigate(folderPath(f.id))}
+                  >
+                    {f.name}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.proCrumb}
+                    onClick={() => navigate(folderPath(f.id))}
+                  >
+                    {f.name}
+                  </button>
+                )}
+              </span>
+            ))}
+          </nav>
+        ) : null}
+
+        <input
+          className={styles.proTitle}
+          value={draftTitle}
+          disabled={!canEdit}
+          onChange={(e) => setDraftTitle(e.target.value)}
+          aria-label="Article title"
+        />
+
+        <div className={clsx(styles.editorShell, styles.proEditorShell)}>
+          <HtmlEditor
+            key={contentKey}
+            contentKey={contentKey}
+            value={draftContent}
+            editable={canEdit}
+            variant="pro"
+            onChange={setDraftContent}
+            onBaseline={acceptEditorBaseline}
+          />
+        </div>
+
+        <div className={styles.proFooter}>
+          {canEdit ? (
+            <label className={styles.proAutoSave} title="Save after 5 seconds of idle editing">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoSave}
+                className={styles.proSwitch}
+                data-on={autoSave || undefined}
+                onClick={() => setAutoSave(!autoSave)}
+              >
+                <span />
+              </button>
+              Auto Save
+            </label>
+          ) : null}
+          <span
+            className={clsx(
+              styles.saveHint,
+              saveStatus === 'idle' && articleDirty && styles.saveHintDirty,
+            )}
+            aria-live="polite"
+          >
+            {saveHintText}
+          </span>
+        </div>
+        {dialogs}
+      </div>
+    )
+  }
 
   return (
     <div className={styles.panel}>
@@ -315,23 +607,25 @@ export function ArticleEditor({ onBackToList }: { onBackToList?: () => void } = 
           Checkout
         </Button>
         {canEdit ? (
-          <Button size="sm" onClick={() => void checkin()}>
-            Check-in
-          </Button>
+          <>
+            <Button size="sm" onClick={() => void checkin()}>
+              Check-in
+            </Button>
+            <Button
+              size="sm"
+              disabled={!articleDirty}
+              onClick={() => void save().catch(() => undefined)}
+            >
+              Save
+            </Button>
+            <StageMoveControl
+              article={articleDetail}
+              canEdit={canEdit}
+              onPublish={publish}
+              onChangeStage={changeStage}
+            />
+          </>
         ) : null}
-        <Button
-          size="sm"
-          disabled={!canEdit || !articleDirty}
-          onClick={() => void save().catch(() => undefined)}
-        >
-          Save
-        </Button>
-        <StageMoveControl
-          article={articleDetail}
-          canEdit={canEdit}
-          onPublish={publish}
-          onChangeStage={changeStage}
-        />
         <Button
           variant="ghost"
           size="sm"
@@ -341,14 +635,16 @@ export function ArticleEditor({ onBackToList }: { onBackToList?: () => void } = 
         >
           Properties
         </Button>
-        <label className={styles.autoSave} title="Save after 5 seconds of idle editing">
-          <input
-            type="checkbox"
-            checked={autoSave}
-            onChange={(e) => setAutoSave(e.target.checked)}
-          />
-          Auto Save
-        </label>
+        {canEdit ? (
+          <label className={styles.autoSave} title="Save after 5 seconds of idle editing">
+            <input
+              type="checkbox"
+              checked={autoSave}
+              onChange={(e) => setAutoSave(e.target.checked)}
+            />
+            Auto Save
+          </label>
+        ) : null}
         <span
           className={clsx(
             styles.saveHint,
@@ -356,15 +652,30 @@ export function ArticleEditor({ onBackToList }: { onBackToList?: () => void } = 
           )}
           aria-live="polite"
         >
-          {saveStatus === 'saving'
-            ? 'Saving…'
-            : saveStatus === 'saved'
-              ? 'Saved'
-              : articleDirty
-                ? 'Unsaved changes'
-                : null}
+          {saveHintText}
         </span>
+        <div className={clsx(styles.proMenuWrap, styles.classicMenu)} ref={proMenuRef}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon
+            aria-label="More actions"
+            title="More actions"
+            aria-haspopup="menu"
+            aria-expanded={proMenuOpen}
+            onClick={() => setProMenuOpen((v) => !v)}
+          >
+            <IconKebab />
+          </Button>
+          {proMenuOpen ? (
+            <div className={styles.proMenu} role="menu">
+              {articleMenuTop}
+              {menuItem('Reload article', () => void selectArticle(articleDetail.id))}
+            </div>
+          ) : null}
+        </div>
       </div>
+      {dialogs}
 
       <div className={styles.titleRow}>
         <input

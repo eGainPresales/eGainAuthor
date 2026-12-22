@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Header } from '@/components/layout/Header'
 import { ArticleEditor } from '@/components/editor/ArticleEditor'
@@ -8,6 +8,10 @@ import { Modal } from '@/components/common/Modal'
 import { Button } from '@/components/common/Button'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
 import { useConsoleStore } from '@/store/consoleStore'
+import { useUiStore } from '@/store/uiStore'
+import { ProSideNav } from '@/components/pro/ProSideNav'
+import { ProPropertiesPanel } from '@/components/properties/ProPropertiesPanel'
+import { IconChevronRight } from '@/components/common/ProIcons'
 import styles from './WorkspaceLayout.module.css'
 
 const NARROW_MQ = '(max-width: 1100px)'
@@ -68,6 +72,12 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
     setMobilePanel,
   } = useConsoleStore()
 
+  const proMode = useUiStore((s) => s.proMode)
+  const folderCollapsed = useUiStore((s) => s.folderCollapsed)
+  const setFolderCollapsed = useUiStore((s) => s.setFolderCollapsed)
+  const articlesCollapsed = useUiStore((s) => s.articlesCollapsed)
+  const setArticlesCollapsed = useUiStore((s) => s.setArticlesCollapsed)
+  const editorExpanded = useUiStore((s) => s.editorExpanded)
   const [createOpen, setCreateOpen] = useState(false)
   const [narrow, setNarrow] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia(NARROW_MQ).matches : false,
@@ -101,11 +111,40 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
     setPropertiesOpen(false)
   }, [narrow, setPropertiesAnchored, setPropertiesOpen])
 
+  // Pro shows the properties pane by default, like the Knowledge Hub. Leaving
+  // Pro closes it unless the classic layout docks it, so no dialog pops up.
+  const wasProRef = useRef(proMode)
+  useEffect(() => {
+    if (proMode && !narrow) setPropertiesOpen(true)
+    else if (!proMode && wasProRef.current && !useConsoleStore.getState().propertiesAnchored)
+      setPropertiesOpen(false)
+    wasProRef.current = proMode
+  }, [proMode, narrow, setPropertiesOpen])
+
   const booting = !workspaceReady
-  const docked = propertiesAnchored && !narrow
+  // Pro always docks properties beside the editor (wide viewports).
+  const docked = (proMode || propertiesAnchored) && !narrow
   const showDockedProps = docked && propertiesOpen
   const showModalProps = propertiesOpen && !docked
   const openCreate = () => setCreateOpen(true)
+  const pro = proMode && !narrow
+  const hideLists = pro && editorExpanded
+  const folderStrip = pro && folderCollapsed && !hideLists
+  const articleStrip = pro && articlesCollapsed && !hideLists
+  const colW = (strip: boolean, w: number) => (hideLists ? '0px' : strip ? '44px' : `${w}px`)
+
+  const strip = (label: string, onOpen: () => void) => (
+    <button
+      type="button"
+      className={styles.strip}
+      onClick={onOpen}
+      aria-label={`Show ${label.toLowerCase()}`}
+      title={`Show ${label.toLowerCase()}`}
+    >
+      <IconChevronRight size={16} />
+      <span className={styles.stripLabel}>{label}</span>
+    </button>
+  )
 
   return (
     <div className={styles.shell}>
@@ -138,18 +177,25 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
         </Button>
       </div>
 
+      <div className={styles.row}>
+      {pro ? <ProSideNav /> : null}
       <div
-        className={clsx(styles.body, showDockedProps && styles.bodyWithProps)}
+        className={clsx(
+          styles.body,
+          showDockedProps && styles.bodyWithProps,
+          pro && styles.proBody,
+          hideLists && styles.listsHidden,
+        )}
         style={
           {
-            '--eg-folder-w': `${folderWidth}px`,
-            '--eg-article-w': `${articleWidth}px`,
+            '--eg-folder-w': pro ? colW(folderStrip, folderWidth) : `${folderWidth}px`,
+            '--eg-article-w': pro ? colW(articleStrip, articleWidth) : `${articleWidth}px`,
           } as CSSProperties
         }
       >
         <div className={clsx(styles.folderCol, mobilePanel === 'folders' && styles.show)}>
-          {nav}
-          {!narrow ? (
+          {folderStrip ? strip(navLabel, () => setFolderCollapsed(false)) : nav}
+          {!narrow && !folderStrip ? (
             <div
               className={styles.resizeHandle}
               role="separator"
@@ -164,8 +210,8 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
         </div>
 
         <div className={clsx(styles.articleCol, mobilePanel === 'articles' && styles.show)}>
-          {list(openCreate)}
-          {!narrow ? (
+          {articleStrip ? strip('Articles', () => setArticlesCollapsed(false)) : list(openCreate)}
+          {!narrow && !articleStrip ? (
             <div
               className={styles.resizeHandle}
               role="separator"
@@ -187,7 +233,11 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
           )}
         </main>
 
-        {showDockedProps ? (
+        {showDockedProps && pro ? (
+          <aside className={clsx(styles.propsCol, styles.proPropsCol)} aria-label="Article properties">
+            <ProPropertiesPanel onClose={() => setPropertiesOpen(false)} />
+          </aside>
+        ) : showDockedProps ? (
           <aside className={styles.propsCol} aria-label="Article properties">
             <div className={styles.propsHeader}>
               <h2 className={styles.propsTitle}>Properties</h2>
@@ -219,6 +269,7 @@ export function WorkspaceLayout({ nav, navLabel, list, onBackToList }: Props) {
             </div>
           </aside>
         ) : null}
+      </div>
       </div>
 
       <Modal

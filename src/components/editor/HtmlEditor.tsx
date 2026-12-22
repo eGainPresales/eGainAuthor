@@ -14,6 +14,8 @@ type Props = {
   onBaseline?: (html: string) => void
   /** Remount / reseed when the loaded article (or edit mode) changes. */
   contentKey: string
+  /** Pro UI: compact icon toolbar, no menubar/statusbar. */
+  variant?: 'standard' | 'pro'
 }
 
 const EDITOR_INIT = {
@@ -106,6 +108,36 @@ const EDITOR_INIT = {
   browser_spellcheck: true,
 }
 
+/** Pro UI toolbar (AI Knowledge Hub look): Source button + compact icon groups. */
+const PRO_EDITOR_INIT = {
+  ...EDITOR_INIT,
+  menubar: false,
+  statusbar: false,
+  elementpath: false,
+  toolbar:
+    'proSource | preview print | cut copy paste pastetext | undo redo | ' +
+    'searchreplace | charmap anchor link image table | ' +
+    'blocks bold italic underline forecolor | bullist numlist outdent indent | ' +
+    'alignleft aligncenter alignright | removeformat | fullscreen',
+  toolbar_mode: 'sliding',
+  content_style:
+    'body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; ' +
+    'line-height: 1.6; color: #172b4d; margin: 0.9rem 1.25rem; } ' +
+    'h1 { font-size: 1.5em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; } ' +
+    'img { max-width: 100%; height: auto; } ' +
+    'table { border-collapse: collapse; width: 100%; } ' +
+    'table td, table th { border: 1px solid #dfe1e6; padding: 0.4rem 0.55rem; } ' +
+    'a { color: #0c66e4; }',
+  setup: (editor: TinyMCEEditor) => {
+    editor.ui.registry.addButton('proSource', {
+      text: 'Source',
+      icon: 'sourcecode',
+      tooltip: 'Edit HTML source',
+      onAction: () => editor.execCommand('mceCodeEditor'),
+    })
+  },
+}
+
 /**
  * TinyMCE (GPL) — full authoring toolbar for knowledge articles.
  * Assets are served from /tinymce (copied from the tinymce package).
@@ -120,6 +152,7 @@ export function HtmlEditor({
   onChange,
   onBaseline,
   contentKey,
+  variant = 'standard',
 }: Props) {
   const editorRef = useRef<TinyMCEEditor | null>(null)
   const onChangeRef = useRef(onChange)
@@ -142,7 +175,7 @@ export function HtmlEditor({
   }, [editable])
 
   return (
-    <div className={styles.wrap}>
+    <div className={variant === 'pro' ? `${styles.wrap} ${styles.pro}` : styles.wrap}>
       <Editor
         key={contentKey}
         licenseKey="gpl"
@@ -162,7 +195,7 @@ export function HtmlEditor({
           onChangeRef.current(html)
         }}
         // TinyMCE InitOptions is stricter than our config object; runtime is fine.
-        init={EDITOR_INIT as never}
+        init={(variant === 'pro' ? PRO_EDITOR_INIT : EDITOR_INIT) as never}
       />
     </div>
   )

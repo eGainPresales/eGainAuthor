@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { trackActivity } from './activityStore'
 import type { AuthMode, SessionState, UserProfile } from '@/types'
 import { loadJson, removeKey, saveJson, STORAGE_KEYS } from '@/utils/storage'
 import {
@@ -166,14 +167,12 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   loginWithPassword: async (userName, password) => {
     const serverUrl = normalizeServerUrl(get().serverUrl)
-    const { sessionId, userHint } = await sessionLogin(
-      serverUrl,
-      userName,
-      password,
+    const { sessionId, userHint } = await trackActivity(
+      sessionLogin(serverUrl, userName, password),
     )
 
     const auth = { serverUrl, sessionId, language: 'en-us' as const }
-    const user = await resolveLoggedInUser(auth, userName, userHint)
+    const user = await trackActivity(resolveLoggedInUser(auth, userName, userHint))
     const language = user.defaultLanguage || 'en-us'
     const state: SessionState = {
       serverUrl,

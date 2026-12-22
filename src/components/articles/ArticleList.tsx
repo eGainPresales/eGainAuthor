@@ -8,6 +8,7 @@ import {
   type ContextMenuState,
 } from '@/components/common/ContextMenu'
 import { EmptyState } from '@/components/common/EmptyState'
+import { SearchInput } from '@/components/common/SearchInput'
 import { SkeletonList } from '@/components/common/Skeleton'
 import { ConfirmDialog, Modal } from '@/components/common/Modal'
 import { StageBadge } from '@/components/workflow/WorkflowStages'
@@ -17,9 +18,21 @@ import { useToastStore } from '@/store/toastStore'
 import { setArticleDragData } from '@/utils/articleDnD'
 import { articlePath, folderPath } from '@/utils/deepLinks'
 import { pasteClipboardIntoFolder, pasteSuccessMessage } from '@/utils/kbPaste'
-import { formatRelative, statusLabel } from '@/utils/format'
-import type { ArticleSummary, FolderNode } from '@/types'
+import { formatRelative, formatShortDate, statusLabel } from '@/utils/format'
+import type { FolderNode } from '@/types'
+import { useUiStore } from '@/store/uiStore'
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronLeft,
+  IconPaste,
+  IconPlus,
+} from '@/components/common/ProIcons'
+import { ProArticleIcons } from './ProArticleIcons'
+import { ProPager } from './ProPager'
 import styles from './ArticleList.module.css'
+
+const PRO_PAGE_SIZE = 25
 
 function collectFolders(nodes: FolderNode[], acc: FolderNode[] = []): FolderNode[] {
   for (const n of nodes) {
@@ -27,24 +40,6 @@ function collectFolders(nodes: FolderNode[], acc: FolderNode[] = []): FolderNode
     if (n.children) collectFolders(n.children, acc)
   }
   return acc
-}
-
-function isPublishedStage(stage: string): boolean {
-  return stage.trim().toLowerCase() === 'published'
-}
-
-/**
- * True when a published version is live while a newer version is checked
- * out, in a workflow stage, or still a draft.
- */
-function hasLiveVersionBehindWork(a: ArticleSummary): boolean {
-  if (!a.publishedVersionLive) return false
-  return Boolean(
-    a.checkedOut ||
-      a.inReview ||
-      a.latestVersionIsDraft ||
-      (a.reviewStage && !isPublishedStage(a.reviewStage)),
-  )
 }
 
 export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }) {
@@ -69,8 +64,14 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
     setDraggingArticleIds,
   } = useConsoleStore()
   const getClient = useSessionStore((s) => s.getClient)
+  const user = useSessionStore((s) => s.user)
   const pushToast = useToastStore((s) => s.push)
   const navigate = useNavigate()
+  const proMode = useUiStore((s) => s.proMode)
+  const setArticlesCollapsed = useUiStore((s) => s.setArticlesCollapsed)
+  const [proFilter, setProFilter] = useState('')
+  const [proSortDesc, setProSortDesc] = useState(false)
+  const [proPage, setProPage] = useState(1)
 
   const openArticle = (articleId: string) => {
     if (!selectedFolderId) return
@@ -88,6 +89,25 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
   const [busy, setBusy] = useState(false)
 
   const flat = useMemo(() => collectFolders(folders), [folders])
+
+  // Pro: "Name begins with…" filter, name sort and client-side paging.
+  const proFiltered = useMemo(() => {
+    if (!proMode) return articles
+    const q = proFilter.trim().toLowerCase()
+    const list = q ? articles.filter((a) => a.name.toLowerCase().startsWith(q)) : [...articles]
+    list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    if (proSortDesc) list.reverse()
+    return list
+  }, [articles, proMode, proFilter, proSortDesc])
+  const proPageCount = Math.max(1, Math.ceil(proFiltered.length / PRO_PAGE_SIZE))
+  const proPageSafe = Math.min(proPage, proPageCount)
+  const shownArticles = proMode
+    ? proFiltered.slice((proPageSafe - 1) * PRO_PAGE_SIZE, proPageSafe * PRO_PAGE_SIZE)
+    : articles
+
+  useEffect(() => {
+    setProPage(1)
+  }, [selectedFolderId, proFilter, proSortDesc])
   const selectedIds = getSelectedArticleIds()
   const selectedCount = selectedIds.length
   const hasSelection = selectedCount > 0
@@ -345,6 +365,89 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
 
   return (
     <div className={styles.panel}>
+      {proMode ? (
+        <>
+          <div className={styles.proHead}>
+            <h2 className={styles.proTitle}>Articles</h2>
+            <button
+              type="button"
+              className={styles.proIconBtn}
+              title="Collapse articles"
+              aria-label="Collapse articles"
+              onClick={() => setArticlesCollapsed(true)}
+            >
+              <IconChevronLeft size={15} />
+            </button>
+          </div>
+          <div className={styles.proSubhead}>
+            <button
+              type="button"
+              className={styles.proAdd}
+              title="New article"
+              aria-label="New article"
+              disabled={!selectedFolderId || busy}
+              onClick={onCreateArticle}
+            >
+              <IconPlus size={15} />
+            </button>
+            <button
+              type="button"
+              className={styles.proAddGhost}
+              title="Paste the clipboard into this folder"
+              aria-label="Paste"
+              disabled={!canPaste || busy}
+              onClick={() => void runPaste()}
+            >
+              <IconPaste size={15} />
+            </button>
+            <button
+              type="button"
+              className={styles.proSort}
+              title={proSortDesc ? 'Sorted by name, descending' : 'Sorted by name, ascending'}
+              onClick={() => setProSortDesc((v) => !v)}
+            >
+              Name {proSortDesc ? <IconArrowDown /> : <IconArrowUp />}
+            </button>
+          </div>
+          <div className={styles.proFilter}>
+            <SearchInput
+              placeholder="Name begins with..."
+              value={proFilter}
+              onChange={(e) => setProFilter(e.target.value)}
+              aria-label="Filter articles by name"
+            />
+          </div>
+          {hasMultiSelection ? (
+            <div className={styles.proSelBar}>
+              <span>
+                {selectedCount} selected
+              </span>
+              <button type="button" disabled={busy} onClick={runCutToClipboard}>
+                Cut
+              </button>
+              <button type="button" disabled={busy} onClick={runCopyToClipboard}>
+                Copy
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDestId(selectedFolderId || '')
+                  setMoveOpen(true)
+                }}
+              >
+                Move
+              </button>
+              <button type="button" disabled={busy} onClick={() => setDeleteOpen(true)}>
+                Delete
+              </button>
+              <button type="button" onClick={clearArticleSelection}>
+                Clear
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : (
       <div className={styles.toolbar}>
         <span className={styles.title}>
           Articles
@@ -443,6 +546,7 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
           ⌫ Delete
         </Button>
       </div>
+      )}
 
       <div
         className={`${styles.list} app-scroll`}
@@ -470,6 +574,8 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
           <EmptyState title="Select a folder" body="Choose a folder to view its articles." />
         ) : articlesLoading ? (
           <SkeletonList rows={8} />
+        ) : proMode && articles.length > 0 && proFiltered.length === 0 ? (
+          <EmptyState title="No matches" body="No article names begin with that text." />
         ) : articles.length === 0 ? (
           <EmptyState
             title="No articles here"
@@ -481,7 +587,7 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
             }
           />
         ) : (
-          articles.map((article) => {
+          shownArticles.map((article) => {
             const isSelected = selectedArticleIds.has(article.id)
             const isPrimary = selectedArticleId === article.id
             const isCut =
@@ -498,6 +604,7 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
                   styles.item,
                   isSelected && styles.itemSelected,
                   isCut && styles.itemCut,
+                  proMode && isPrimary && styles.itemPrimary,
                 )}
                 draggable
                 onDragStart={(e) => {
@@ -528,6 +635,20 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
                   }
                 }}
               >
+                {proMode ? (
+                  <div className={styles.proRow}>
+                    <p className={styles.proName}>{article.name}</p>
+                    <div className={styles.proLine}>
+                      <span>{article.alternateId || article.id}</span>
+                      <ProArticleIcons article={article} user={user} />
+                    </div>
+                    <div className={styles.proLine}>
+                      <span>{article.author || article.createdBy || '—'}</span>
+                      <span>{formatShortDate(article.lastModifiedDate)}</span>
+                    </div>
+                  </div>
+                ) : (
+                <>
                 <input
                   type="checkbox"
                   className={styles.checkbox}
@@ -557,34 +678,25 @@ export function ArticleList({ onCreateArticle }: { onCreateArticle: () => void }
                         {statusLabel(article.status)}
                       </span>
                     )}
-                    {hasLiveVersionBehindWork(article) ? (
-                      <span
-                        className={styles.liveAlso}
-                        title={`A published version is live. ${
-                          article.checkedOut
-                            ? 'A newer version is checked out'
-                            : article.inReview || (article.reviewStage && !isPublishedStage(article.reviewStage))
-                              ? `A newer version is in ${article.reviewStage || 'review'}`
-                              : 'A newer draft exists'
-                        }; readers still see the published version.`}
-                      >
-                        <span className={styles.liveDot} aria-hidden />
-                        Live
-                      </span>
-                    ) : null}
+                    <ProArticleIcons article={article} user={user} />
                     <span>ID {article.alternateId || article.id}</span>
                     <span>{article.author || article.createdBy || '—'}</span>
                     <span>{formatRelative(article.lastModifiedDate)}</span>
-                    {article.checkedOut ? <span>Checked out</span> : null}
                   </div>
                 </div>
+                </>
+                )}
               </div>
             )
           })
         )}
       </div>
 
-      <p className={styles.hint}>
+      {proMode ? (
+        <ProPager page={proPageSafe} pageCount={proPageCount} onPage={setProPage} />
+      ) : null}
+
+      <p className={styles.hint} hidden={proMode}>
         Tip: right-click for Cut / Copy / Paste. Check boxes or Ctrl/Cmd+click to
         multi-select; Shift+click for a range; drag onto a folder to move.
       </p>

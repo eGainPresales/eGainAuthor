@@ -120,3 +120,261 @@
     radial-gradient(ellipse 60% 40% at 50% 0%, var(--eg-brand-softer), transparent 60%),
     var(--eg-surface);
 }
+
+/* ---------- Pro editor ---------- */
+.proPanel {
+  background: transparent;
+  padding: 0.9rem 1rem 0.55rem 1.1rem;
+}
+
+.proTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-height: 2.4rem;
+}
+
+.proIdChip,
+.proStatusChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.proIdChip {
+  background: #f3c4e6;
+  color: var(--eg-ink);
+}
+
+.proStatusChip {
+  background: var(--eg-surface-3) !important;
+  color: var(--eg-ink) !important;
+  border: 0 !important;
+  text-transform: uppercase;
+}
+
+.proSpacer {
+  flex: 1;
+}
+
+.proPill {
+  border: 1.5px solid var(--eg-brand);
+  background: var(--eg-surface);
+  color: var(--eg-ink);
+  border-radius: var(--eg-radius-pill);
+  padding: 0.38rem 1.6rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.proPill:hover:not(:disabled) {
+  background: var(--eg-brand-softer);
+}
+
+.proPill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.proIconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--eg-ink-secondary);
+  cursor: pointer;
+}
+
+.proIconBtn:hover {
+  background: var(--eg-pro-hover);
+  color: var(--eg-ink);
+}
+
+.proMenuWrap {
+  position: relative;
+}
+
+.proMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  min-width: 180px;
+  background: var(--eg-surface);
+  border: 1px solid var(--eg-border);
+  border-radius: 8px;
+  box-shadow: var(--eg-shadow-lg);
+  padding: 0.3rem;
+  z-index: 30;
+}
+
+.proMenu button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--eg-ink);
+}
+
+.proMenu button:hover {
+  background: var(--eg-surface-2);
+}
+
+.menuSep {
+  border: 0;
+  border-top: 1px solid var(--eg-border);
+  margin: 0.25rem 0;
+}
+
+/* Classic: pin the article menu to the toolbar's right edge. */
+.classicMenu {
+  margin-left: auto;
+}
+
+.proCrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.proCrumb,
+.proCrumbCurrent {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-size: inherit;
+  color: var(--eg-ink);
+}
+
+.proCrumb:hover {
+  text-decoration: underline;
+}
+
+.proCrumbCurrent {
+  color: var(--eg-brand);
+  font-weight: 700;
+}
+
+.proCrumbSep {
+  margin: 0 0.4rem;
+  color: var(--eg-ink-secondary);
+}
+
+.proTitle {
+  width: 100%;
+  margin: 0.85rem 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.15rem 0.25rem;
+  margin-left: -0.25rem;
+  font-size: 1.15rem;
+  font-weight: 400;
+  color: var(--eg-ink);
+  background: transparent;
+}
+
+.proTitle:not(:disabled):hover,
+.proTitle:not(:disabled):focus {
+  border-color: var(--eg-border);
+}
+
+.proTitle:disabled {
+  color: var(--eg-ink);
+}
+
+.proEditorShell {
+  margin: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  border-color: var(--eg-border-strong);
+}
+
+.proFooter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0 0.1rem;
+}
+
+.proAutoSave {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  color: var(--eg-ink);
+  cursor: pointer;
+}
+
+.proSwitch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--eg-border-strong);
+  cursor: pointer;
+}
+
+.proSwitch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 140ms ease;
+}
+
+.proSwitch[data-on] {
+  background: var(--eg-brand);
+}
+
+.proSwitch[data-on] span {
+  transform: translateX(14px);
+}
+
+.proFooter .saveHint {
+  margin-left: auto;
+}
+
+.proStage {
+  display: inline-flex;
+}
+
+.proStage > div > div > button,
+.proStage > div > button,
+.proStage > button {
+  border-radius: var(--eg-radius-pill);
+  padding: 0.42rem 1.3rem;
+  font-size: 0.875rem;
+  height: auto;
+}
+
+.proStage > div > div > button:first-child {
+  border-radius: var(--eg-radius-pill) 0 0 var(--eg-radius-pill);
+}
+
+.proStage > div > div > button:last-child {
+  border-radius: 0 var(--eg-radius-pill) var(--eg-radius-pill) 0;
+  padding: 0.42rem 0.7rem;
+}

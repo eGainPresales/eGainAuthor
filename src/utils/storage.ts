@@ -37,6 +37,10 @@ export type UiPrefs = {
   defaultArticleType?: string
   /** New Article dialog default template id per article type name ('' = none). */
   defaultTemplateByType?: Record<string, string>
+  /** Pro UI (AI Knowledge Hub look): nav rail, card panels, sectioned properties. */
+  proMode?: boolean
+  /** Pro UI: left navigation rail collapsed to icons. */
+  proNavCollapsed?: boolean
 }
 
 export function loadUiPrefs(): UiPrefs {

@@ -18,7 +18,7 @@ export function decodeIdParam(value: string | undefined): string | undefined {
   }
 }
 
-export type AppSection = 'articles' | 'mywork' | 'lists'
+export type AppSection = 'articles' | 'mywork' | 'lists' | 'portals'
 
 /** My Work: /mywork/:queue[/article/:articleId] (queue = articles | suggestions). */
 export function myWorkPath(queue: 'articles' | 'suggestions' = 'articles', articleId?: string): string {
@@ -33,8 +33,14 @@ export function quickListPath(listId?: string, articleId?: string): string {
   return articleId ? `${base}/article/${encodeURIComponent(articleId)}` : base
 }
 
+/** Portals: /portals[/:portalId] ("new" opens the create form). */
+export function portalPath(portalId?: string): string {
+  return portalId ? `/portals/${encodeURIComponent(portalId)}` : '/portals'
+}
+
 export function sectionForPath(pathname: string): AppSection {
   if (pathname.startsWith('/mywork')) return 'mywork'
+  if (pathname.startsWith('/portals')) return 'portals'
   if (pathname.startsWith('/lists')) return 'lists'
   return 'articles'
 }

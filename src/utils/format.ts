@@ -8,6 +8,14 @@ export function formatDate(value?: string | null): string {
   return format(d, 'MMM d, yyyy h:mm a')
 }
 
+/** Numeric date (Pro UI): 08/18/2026 or 08/18/2026 11:13 PM. */
+export function formatShortDate(value?: string | null, withTime = false): string {
+  if (!value) return '—'
+  const d = parseISO(value)
+  if (!isValid(d)) return value
+  return format(d, withTime ? 'MM/dd/yyyy hh:mm a' : 'MM/dd/yyyy')
+}
+
 export function formatRelative(value?: string | null): string {
   if (!value) return '—'
   const d = parseISO(value)

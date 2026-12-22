@@ -90,6 +90,8 @@ export interface ArticleSummary {
   workflowId?: string
   /** A published version is live (publishedVersionIsAvailable). */
   publishedVersionLive?: boolean
+  /** The published version has expired (articleState "expired" or expiration date passed). */
+  expired?: boolean
   /** The newest version is in a review stage (articleInReview). */
   inReview?: boolean
   /** The newest version is an unpublished draft (articleLatestVersionIsDraft). */
@@ -111,7 +113,79 @@ export interface ArticleDetail extends ArticleSummary {
   attachments?: AttachmentRef[]
   customAttributes?: CustomAttribute[]
   versions?: ArticleVersion[]
+  /** Alternate phrasings readers may search with (relatedQuestions.relatedQuestion[]). */
+  relatedQuestions?: string[]
+  additionalInfo?: string
+  label?: string
+  imageUrl?: string
 }
+
+/** Article note (GET /kb/article/{id}/note). */
+export interface ArticleNote {
+  id: string
+  content: string
+  createdDate?: string
+  createdBy?: string
+}
+
+/** Custom attribute definition (GET /kb/article/attributes?$attribute=custom). */
+export interface CustomAttributeDef {
+  name: string
+  displayName: string
+  /** string | number | date | boolean | … as reported by the server (lower-cased). */
+  dataType: string
+  options?: { value: string; label: string }[]
+  multiSelect?: boolean
+  isRequired?: boolean
+  isEditable?: boolean
+  maxLength?: number
+}
+
+/** Topic in the department topic tree (GET /kb/topic). */
+export interface TopicNode {
+  id: string
+  name: string
+  parentId?: string
+  childCount?: number
+  path?: string
+}
+
+export interface CompliancePolicy {
+  id: string
+  name: string
+  description?: string
+}
+
+/** Portal (GET/POST/PUT /kb/portals). Only the settings this console edits. */
+export interface Portal {
+  id: string
+  name: string
+  description?: string
+  departmentId?: string
+  departmentName?: string
+  defaultLanguage?: string
+  topics: TopicRef[]
+  allowCustomerAccess?: boolean
+  requireCustomerAuthentication?: boolean
+  captchaEnabled?: boolean
+  sortOrderInTopic?: 'POPULARITY' | 'ALPHABETICALLY'
+  showRelatedArticleSection?: boolean
+  includeArticlesInSameTopic?: boolean
+  enableSpellCheck?: boolean
+  enableInstantAnswers?: boolean
+  maxSearchResultsSize?: number
+  isMaster?: boolean
+  isDefaultPortalForSolve?: boolean
+  customerURL?: string
+  agentURL?: string
+  createdDate?: string
+  lastModifiedDate?: string
+}
+
+export type PortalInput = Omit<
+  Portal,
+  'id' | 'isMaster' | 'isDefaultPortalForSolve' | 'customerURL' | 'agentURL' | 'createdDate' | 'departmentName'
+> & { id?: string }
 
 export interface ArticleVersion {
   id: string
@@ -119,8 +193,72 @@ export interface ArticleVersion {
   createdDate?: string
   createdBy?: string
   lastModifiedDate?: string
+  lastModifiedBy?: string
   isPublished?: boolean
+  /** Version summary (eGain `label`). */
   label?: string
+  /** Title of this version. */
+  name?: string
+  /** eGain articleState: published | draft | in_review | expired | transient | … */
+  state?: string
+  isLive?: boolean
+  /** isDeleted === 3 on the server: a scheduled publish was canceled. */
+  publishCanceled?: boolean
+  availabilityDate?: string
+  expirationDate?: string
+}
+
+/** One version with its content and metadata (GET kb/article/{id}/version/{vid}). */
+export interface ArticleVersionDetail extends ArticleVersion {
+  content?: string
+  description?: string
+  keywords?: string
+  summary?: string
+  articleType?: string
+  ownedBy?: string
+  translationStatus?: string
+  attachments?: AttachmentRef[]
+}
+
+export interface ArticleVersionPage {
+  versions: ArticleVersion[]
+  /** Total versions across pages. */
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** Where-used sections (GET kb/references/{type}/{usingArticle|usedInArticle}/{id}). */
+export type ReferenceSection =
+  | 'articles'
+  | 'bookmarks'
+  | 'cases'
+  | 'categories'
+  | 'portals'
+  | 'questions'
+  | 'resolutionCodes'
+  | 'suggestions'
+  | 'topics'
+  | 'workflows'
+  | 'usesArticles'
+
+export interface ReferenceItem {
+  id: string
+  name: string
+  /** Display id (articles: alternateId). */
+  displayId?: string
+  /** Location, already joined with " > ". */
+  location?: string
+  owner?: string
+  /** Articles: folder id, so the row can open the article. */
+  folderId?: string
+}
+
+export interface ReferencePage {
+  items: ReferenceItem[]
+  total: number
+  page: number
+  pageSize: number
 }
 
 export interface TopicRef {
@@ -139,6 +277,8 @@ export interface AttachmentRef {
 export interface CustomAttribute {
   name: string
   value: string
+  /** Every value for multi-select attributes (value is them joined with ", "). */
+  values?: string[]
 }
 
 export interface ArticleType {
@@ -213,6 +353,16 @@ export interface EditArticleInput {
   lastModifiedDate?: string
   language?: string
   customAttributes?: CustomAttribute[]
+  availabilityDate?: string | null
+  expirationDate?: string | null
+  relatedQuestions?: string[]
+  /** Related articles to add / remove (article ids). */
+  linkArticleIds?: string[]
+  unlinkArticleIds?: string[]
+  /** Topics to add / remove (topic ids). */
+  linkTopicIds?: string[]
+  unlinkTopicIds?: string[]
+  isMajorUpdate?: boolean
 }
 
 export interface ApiErrorBody {
